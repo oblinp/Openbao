@@ -12,11 +12,13 @@
 - Les jetons ServiceAccount d'ESO sont émis par l'API server du vcluster B. Faire un
   `TokenReview` cross-cluster obligerait à maintenir un jeton reviewer longue durée avec
   `system:auth-delegator` côté B — inutile ici.
+- ESO doit couvrir deux flux : **pull** (`ExternalSecret`, lecture sous `eso/*`) et
+  **push** (`PushSecret`, écriture sous un préfixe distinct `eso-push/*`).
 - Voir `proposal.md` pour la motivation et `specs/secrets/eso-openbao-auth/spec.md` pour
-  les exigences. Hypothèses retenues : KV v2 sur le mount `secret`, préfixe `eso/`, CA TLS
-  publique sur les Ingress (pas de `caBundle` côté ESO). Hosts placeholders :
-  `<eso-api-host>` (API publique du vcluster ESO, p. ex. `eso.k8s.example.net`) et
-  `<openbao-host>` (OpenBao, p. ex. `openbao.example.net`).
+  les exigences. Hypothèses retenues : KV v2 sur le mount `secret`, préfixes `eso/` (pull)
+  et `eso-push/` (push), CA TLS publique sur les Ingress (pas de `caBundle` côté ESO).
+  Hosts placeholders : `<eso-api-host>` (API publique du vcluster ESO, p. ex.
+  `eso.k8s.example.net`) et `<openbao-host>` (OpenBao, p. ex. `openbao.example.net`).
 
 ## Goals / Non-Goals
 
@@ -24,11 +26,12 @@
 - ESO s'authentifie sur OpenBao via la signature JWKS du vcluster B, sans credential
   statique inter-cluster ni `TokenReview`.
 - Réutiliser l'ingress public existant de l'API du vcluster B pour l'OIDC/JWKS.
-- Accès KV au moindre privilège, borné au ServiceAccount ESO.
+- Couvrir le pull (`ExternalSecret`) et le push (`PushSecret`) via un `SecretStore` unique,
+  avec des droits KV bornés (lecture pull, écriture push sur préfixe dédié).
 
 **Non-Goals:**
 - Créer un nouvel Ingress ou modifier l'architecture d'exposition des API.
-- Écrire (PushSecret) vers OpenBao.
+- Fournir deux Stores/rôles séparés pull et push (option de durcissement documentée).
 - Fédérer d'autres consommateurs (un seul rôle, un seul SA).
 - Automatiser la rotation des clés de signature du vcluster (gérée par vcluster).
 
@@ -59,15 +62,23 @@ filtrage par chemin).
 `jwks_uri`). Variante supportée : `jwks_url` + `bound_issuer` explicites si la découverte
 n'est pas fiable.
 
-### 5. Rôle borné `iss`/`aud`/`sub` + policy least-privilege
+### 5. Rôle borné `iss`/`aud`/`sub` + policy pull/push least-privilege
 Le rôle n'accepte que le SA `external-secrets/eso-openbao-auth`, avec l'audience
-`openbao`, et une policy limitée à `secret/data/eso/*` (read) et `secret/metadata/eso/*`
-(read, list).
+`openbao`. La policy `eso-openbao-kv` accorde la lecture sur `secret/data/eso/*` et
+`secret/metadata/eso/*`, et l'écriture sur le seul préfixe `secret/data/eso-push/*` et
+`secret/metadata/eso-push/*`.
 
 ### 6. ESO via `provider.vault.auth.jwt.kubernetesServiceAccountToken`
 ESO demande un jeton projeté court (audience `openbao`) à l'API de son propre vcluster et
 le présente à OpenBao. Alternative écartée : `auth.kubernetes` (nécessite TokenReview) et
 `tokenSecretRef`/AppRole (credential statique).
+
+### 7. Un `SecretStore` namespaced pour les exemples pull et push
+Les exemples (`eso/`) utilisent un `SecretStore` namespaced `openbao` dans
+`external-secrets`, référencé par un `ExternalSecret` (pull `eso/app`) et un `PushSecret`
+(push `eso-push/app`). Un seul Store/role suffit ; le risque d'écriture est contenu par la
+policy (préfixe `eso-push/*` uniquement). Pour une isolation stricte, créer un second
+Store/role d'écriture et garder le premier en lecture seule.
 
 ## Configuration de référence
 
@@ -103,9 +114,13 @@ bao write auth/jwt/config oidc_discovery_url="https://<eso-api-host>"
 #   jwks_url="https://<eso-api-host>/openid/v1/jwks" \
 #   bound_issuer="https://<eso-api-host>"
 
-bao policy write eso-openbao-read - <<'EOT'
-path "secret/data/eso/*"     { capabilities = ["read"] }
-path "secret/metadata/eso/*" { capabilities = ["read", "list"] }
+bao policy write eso-openbao-kv - <<'EOT'
+# Pull (ExternalSecret) : lecture seule
+path "secret/data/eso/*"          { capabilities = ["read"] }
+path "secret/metadata/eso/*"      { capabilities = ["read", "list"] }
+# Push (PushSecret) : écriture sur un préfixe distinct
+path "secret/data/eso-push/*"     { capabilities = ["create", "read", "update"] }
+path "secret/metadata/eso-push/*" { capabilities = ["create", "read", "update", "list"] }
 EOT
 
 bao write auth/jwt/role/eso-openbao \
@@ -113,16 +128,20 @@ bao write auth/jwt/role/eso-openbao \
   bound_audiences=openbao \
   bound_issuer="https://<eso-api-host>" \
   bound_claims='{"sub":"system:serviceaccount:external-secrets:eso-openbao-auth"}' \
-  token_policies=eso-openbao-read token_ttl=1h
+  token_policies=eso-openbao-kv token_ttl=1h
 ```
 
-### ESO (vcluster B) — ClusterSecretStore
+### ESO (vcluster B) — exemples
+
+Fichiers complets dans `eso/` (`secretstore-openbao.yaml`,
+`externalsecret-openbao.yaml`, `pushsecret-openbao.yaml`).
 
 ```yaml
 apiVersion: external-secrets.io/v1
-kind: ClusterSecretStore
+kind: SecretStore
 metadata:
   name: openbao
+  namespace: external-secrets
 spec:
   provider:
     vault:
@@ -139,6 +158,34 @@ spec:
               namespace: external-secrets
             audiences: [openbao]
             expirationSeconds: 600
+```
+
+```yaml
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: { name: app-from-openbao, namespace: external-secrets }
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: SecretStore, name: openbao }
+  target: { name: app-from-openbao, creationPolicy: Owner }
+  data:
+    - { secretKey: username, remoteRef: { key: eso/app, property: username } }
+    - { secretKey: password, remoteRef: { key: eso/app, property: password } }
+```
+
+```yaml
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata: { name: app-to-openbao, namespace: external-secrets }
+spec:
+  refreshInterval: 1h
+  secretStoreRefs:
+    - { kind: SecretStore, name: openbao }
+  selector: { secret: { name: app-generated } }
+  data:
+    - match:
+        secretKey: token
+        remoteRef: { remoteKey: eso-push/app, property: token }
 ```
 
 ## JWKS — URL et usage
@@ -173,6 +220,10 @@ vcluster B par OpenBao ; seul ESO le génère localement via `TokenRequest`.
 - **TLS de l'ingress public** : terminaison TLS avec CA publique (pas de CA à configurer
   côté OpenBao) vs passthrough (certificat vcluster auto-signé → `jwks_ca_pem` nécessaire).
   Vérifier le mode existant avant de configurer OpenBao.
+- **Droits d'écriture du PushSecret** → contenus par la policy sur `eso-push/*` ; option de
+  scinder en deux Stores/rôles (lecture / écriture) si isolation stricte requise.
+- **Secret source du push** → l'exemple contient une valeur factice ; ne jamais committer
+  de vraie valeur, l'injecter par un autre canal.
 - **Rotation des clés de signature** → OpenBao recharge le JWKS ; documenter la fenêtre de
   grâce et vérifier après upgrade vcluster.
 - **API déjà publiques** → surface existante acceptée ; s'assurer que l'authentification
@@ -187,14 +238,18 @@ vcluster B par OpenBao ; seul ESO le génère localement via `TokenRequest`.
 1. Vérifier le host public existant de l'API du vcluster B et son mode TLS.
 2. Appliquer les values vcluster B (issuer aligné + SAN) si l'émetteur diffère ; vérifier
    la découverte et le JWKS via le host public.
-3. Configurer OpenBao (`auth/jwt`, config, policy, rôle).
-4. Déployer le `ClusterSecretStore` ESO (`auth.jwt`), puis un `ExternalSecret` de test.
-5. Rollback : supprimer le store/role/policy ; restaurer les `extraArgs` d'origine et
-   redémarrer le control plane vcluster B.
+3. Configurer OpenBao (`auth/jwt`, config, policy `eso-openbao-kv`, rôle `eso-openbao`).
+4. Déployer les exemples `eso/` (SecretStore, ExternalSecret, PushSecret) et vérifier pull
+   et push.
+5. Rollback : supprimer les exemples, le store/role/policy ; restaurer les `extraArgs`
+   d'origine et redémarrer le control plane vcluster B.
 
 ## Open Questions
 
-- Nom réel du mount KV et du préfixe (hypothèse `secret/` + `eso/`).
+- Emplacement des Stores d'exemple : namespace `external-secrets` (retenu) ou namespace
+  applicatif dédié.
+- Version du CRD `PushSecret` installée (`v1alpha1` retenu dans l'exemple).
+- Nom réel du mount KV et des préfixes (hypothèse `secret/` + `eso/` / `eso-push/`).
 - CA TLS de l'ingress public : publique (hypothèse) ou interne (alors `caBundle` et
   `jwks_ca_pem`).
 - Hosts réels (`<eso-api-host>`, `<openbao-host>`).

@@ -50,9 +50,13 @@ bao write auth/jwt/config oidc_discovery_url="https://<eso-api-host>"
 #   jwks_url="https://<eso-api-host>/openid/v1/jwks" \
 #   bound_issuer="https://<eso-api-host>"
 
-bao policy write eso-openbao-read - <<'EOT'
-path "secret/data/eso/*"     { capabilities = ["read"] }
-path "secret/metadata/eso/*" { capabilities = ["read", "list"] }
+bao policy write eso-openbao-kv - <<'EOT'
+# Pull (ExternalSecret) : lecture seule
+path "secret/data/eso/*"          { capabilities = ["read"] }
+path "secret/metadata/eso/*"      { capabilities = ["read", "list"] }
+# Push (PushSecret) : écriture sur un préfixe distinct
+path "secret/data/eso-push/*"     { capabilities = ["create", "read", "update"] }
+path "secret/metadata/eso-push/*" { capabilities = ["create", "read", "update", "list"] }
 EOT
 
 bao write auth/jwt/role/eso-openbao \
@@ -60,16 +64,20 @@ bao write auth/jwt/role/eso-openbao \
   bound_audiences=openbao \
   bound_issuer="https://<eso-api-host>" \
   bound_claims='{"sub":"system:serviceaccount:external-secrets:eso-openbao-auth"}' \
-  token_policies=eso-openbao-read token_ttl=1h
+  token_policies=eso-openbao-kv token_ttl=1h
 ```
 
 ## Usage côté ESO
 
+Exemples complets dans `eso/` : `SecretStore` namespaced + `ExternalSecret` (pull) +
+`PushSecret` (push).
+
 ```yaml
 apiVersion: external-secrets.io/v1
-kind: ClusterSecretStore
+kind: SecretStore
 metadata:
   name: openbao
+  namespace: external-secrets
 spec:
   provider:
     vault:
@@ -87,6 +95,9 @@ spec:
             audiences: [openbao]
             expirationSeconds: 600
 ```
+
+- `ExternalSecret` : lit `secret/eso/*` (préfixe de pull).
+- `PushSecret` : écrit `secret/eso-push/*` (préfixe de push).
 
 ## Notes de sécurité / exploitation
 

@@ -5,7 +5,7 @@
 - [ ] 1.1 Relever le nom du vcluster ESO (release), son namespace hôte et le nom de son Service (= nom de release) ; vérifier avec `kubectl -n <ns> get svc` que le Service expose 443→8443
 - [ ] 1.2 Relever le host public existant de l'API du vcluster ESO (ingress public) et son mode TLS (terminaison publique ou passthrough) ; vérifier `kubectl get ingress -n <ns>` et `curl -sI https://<eso-api-host>/`
 - [ ] 1.3 Confirmer la distro du vcluster v0.35 (`k8s` par défaut ou `k3s`) ; si `k3s`, adapter l'emplacement des `extraArgs` dans `vcluster/eso-values.yaml`
-- [ ] 1.4 Renseigner les hosts réels (`<eso-api-host>`, `<openbao-host>`), le mount KV et le préfixe (défaut `secret/` + `eso/`), puis vérifier que ces valeurs remplacent tous les placeholders de `vcluster/eso-values.yaml` et `vcluster/README.md`
+- [ ] 1.4 Renseigner les hosts réels (`<eso-api-host>`, `<openbao-host>`), le mount KV et les préfixes (défaut `secret/` + `eso/` pull + `eso-push/` push), puis vérifier que ces valeurs remplacent tous les placeholders de `vcluster/eso-values.yaml`, `vcluster/README.md` et `eso/*.yaml`
 
 ## 2. vCluster ESO — émetteur OIDC/JWKS
 
@@ -23,26 +23,30 @@
 ## 4. OpenBao — validation JWT/JWKS, policy et rôle
 
 - [ ] 4.1 Activer l'auth JWT (`bao auth enable jwt`) et configurer la découverte OIDC (`bao write auth/jwt/config oidc_discovery_url=https://<eso-api-host>`) ; vérifier `bao read auth/jwt/config` (ou variante `jwks_url` + `bound_issuer`)
-- [ ] 4.2 Écrire la policy `eso-openbao-read` (read `secret/data/eso/*`, read+list `secret/metadata/eso/*`) ; vérifier `bao policy read eso-openbao-read`
+- [ ] 4.2 Écrire la policy `eso-openbao-kv` (pull : read `secret/data/eso/*`, read+list `secret/metadata/eso/*` ; push : create+read+update `secret/data/eso-push/*`, create+read+update+list `secret/metadata/eso-push/*`) ; vérifier `bao policy read eso-openbao-kv`
 - [ ] 4.3 Créer le rôle `eso-openbao` borné à `bound_issuer`, `bound_audiences=openbao` et `bound_claims.sub` ; vérifier `bao read auth/jwt/role/eso-openbao`
-- [ ] 4.4 Tester le login direct avec le jeton de 2.4 : `bao write auth/jwt/login role=eso-openbao jwt=$TOKEN` retourne un `client_token` avec la policy `eso-openbao-read`
+- [ ] 4.4 Tester le login direct avec le jeton de 2.4 : `bao write auth/jwt/login role=eso-openbao jwt=$TOKEN` retourne un `client_token` avec la policy `eso-openbao-kv`
 
-## 5. ESO — ClusterSecretStore et ExternalSecret
+## 5. ESO — SecretStore, ExternalSecret et PushSecret
 
 - [ ] 5.1 Vérifier que le chart ESO autorise `create` sur `serviceaccounts/token` pour le SA cible ; si absent, ajouter le RBAC dans le namespace `external-secrets` du vcluster B
-- [ ] 5.2 Déployer le `ClusterSecretStore openbao` (`provider.vault.auth.jwt` + `kubernetesServiceAccountToken`) et vérifier `kubectl get clustersecretstore openbao -o jsonpath='{.status.conditions}'` = `Valid`
-- [ ] 5.3 Créer un `ExternalSecret` de test pointant un chemin sous `secret/eso/` et vérifier que le Secret cible est synchronisé (`kubectl get externalsecret -A`, Secret présent et non vide)
-- [ ] 5.4 Vérifier la rotation : supprimer le Secret cible et confirmer qu'ESO le recrée au prochain cycle de `refreshInterval`
+- [ ] 5.2 Déployer `eso/secretstore-openbao.yaml` et vérifier `kubectl -n external-secrets get secretstore openbao -o jsonpath='{.status.conditions}'` = `Valid`
+- [ ] 5.3 Créer le secret de pull dans OpenBao (`bao kv put secret/eso/app username=demo password=s3cr3t`), déployer `eso/externalsecret-openbao.yaml` et vérifier que le Secret `app-from-openbao` existe et contient `username`/`password`
+- [ ] 5.4 Déployer `eso/pushsecret-openbao.yaml` (Secret source factice + PushSecret) et vérifier côté OpenBao que `bao kv get secret/eso-push/app` contient `token`
+- [ ] 5.5 Vérifier la rotation pull : supprimer le Secret `app-from-openbao` et confirmer qu'ESO le recrée au prochain `refreshInterval`
+- [ ] 5.6 Vérifier la rotation push : modifier le Secret source `app-generated` et confirmer que la valeur distante `secret/eso-push/app` est mise à jour au prochain `refreshInterval`
 
 ## 6. Tests négatifs et intégration
 
 - [ ] 6.1 Vérifier qu'un jeton d'un autre ServiceAccount (hors `eso-openbao-auth`) est refusé par le rôle (login en erreur)
-- [ ] 6.2 Vérifier qu'une lecture hors préfixe (`secret/data/<autre>`) avec le token OpenBao échoue en `permission denied`
-- [ ] 6.3 Vérifier qu'une écriture (`secret/data/eso/...`) avec le token OpenBao échoue en `permission denied`
-- [ ] 6.4 Vérifier après un upgrade/redémarrage du vcluster B que la découverte JWKS reste servie et que le login ESO continue de fonctionner
+- [ ] 6.2 Vérifier qu'une lecture hors préfixe pull (`secret/data/<autre>`) avec le token OpenBao échoue en `permission denied`
+- [ ] 6.3 Vérifier qu'une écriture sous le préfixe de pull (`secret/data/eso/...`) ou tout autre chemin hors `eso-push/` échoue en `permission denied`
+- [ ] 6.4 Vérifier qu'un `PushSecret` ciblant un chemin hors `eso-push/` reste non synchronisé et qu'OpenBao refuse l'écriture
+- [ ] 6.5 Vérifier après un upgrade/redémarrage du vcluster B que la découverte JWKS reste servie et que les flux pull et push continuent de fonctionner
 
 ## 7. Documentation et livrables
 
-- [ ] 7.1 Vérifier que `vcluster/README.md` (doc JWKS : URLs via `<eso-api-host>`, claims, commandes de vérification, usages OpenBao/ESO) correspond aux hosts et mount réels
-- [ ] 7.2 Consigner la procédure de rotation des clés de signature du vcluster et la fenêtre de grâce côté OpenBao, et vérifier qu'elle référence les bonnes URLs
-- [ ] 7.3 Recenser les fichiers livrés (`vcluster/eso-values.yaml`, `vcluster/README.md`) et vérifier qu'ils sont cohérents avec `design.md`
+- [ ] 7.1 Vérifier que `vcluster/README.md` (doc JWKS : URLs via `<eso-api-host>`, claims, policy pull/push, commandes de vérification) correspond aux hosts et préfixes réels
+- [ ] 7.2 Vérifier que `eso/README.md` décrit correctement l'ordre d'application (Store → ExternalSecret → PushSecret), les prérequis et le périmètre d'accès
+- [ ] 7.3 Consigner la procédure de rotation des clés de signature du vcluster et la fenêtre de grâce côté OpenBao, et vérifier qu'elle référence les bonnes URLs
+- [ ] 7.4 Recenser les fichiers livrés (`vcluster/eso-values.yaml`, `vcluster/README.md`, `eso/secretstore-openbao.yaml`, `eso/externalsecret-openbao.yaml`, `eso/pushsecret-openbao.yaml`, `eso/README.md`) et vérifier qu'ils sont cohérents avec `design.md`

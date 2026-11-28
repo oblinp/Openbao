@@ -15,9 +15,11 @@ partagent pas leur API server.
   déjà servi par l'ingress public de son API k8s (`/.well-known/openid-configuration` et
   `/openid/v1/jwks`), en alignant `--service-account-issuer` sur le host public existant.
 - Activer l'auth **JWT/OIDC** d'OpenBao et créer un rôle borné à l'`iss`, à l'`aud` et au
-  `sub` du ServiceAccount ESO, avec une policy least-privilege sur le KV.
-- Configurer le `ClusterSecretStore` ESO en `provider.vault.auth.jwt` avec
-  `kubernetesServiceAccountToken` (jeton court projeté par le vcluster ESO).
+  `sub` du ServiceAccount ESO, avec une policy least-privilege sur le KV (lecture d'un
+  préfixe de pull, écriture d'un préfixe de push distinct).
+- Fournir un `SecretStore` ESO (provider vault, `auth.jwt` +
+  `kubernetesServiceAccountToken`) ciblant OpenBao, avec un `ExternalSecret` (pull) et un
+  `PushSecret` (push) d'exemple.
 - **Pas** de `TokenReview` cross-cluster, **pas** de `system:auth-delegator`, **pas** de
   jeton reviewer longue durée.
 
@@ -25,8 +27,9 @@ partagent pas leur API server.
 
 ### New Capabilities
 - `secrets/eso-openbao-auth`: comportement d'authentification d'ESO vers OpenBao à partir
-  de l'identité Kubernetes (émission/validation de jeton via JWKS, liaison `iss`/`aud`/`sub`,
-  périmètre de secrets, exposition via l'ingress public existant de l'API).
+  de l'identité Kubernetes (émission/validation de jeton via JWKS, liaison `iss`/`aud`/`sub`),
+  et périmètre d'accès KV pull (lecture) / push (écriture sur préfixe dédié), via l'ingress
+  public existant de l'API.
 
 ### Modified Capabilities
 <!-- Aucune : le projet n'a pas encore de specs existantes. -->
@@ -37,8 +40,9 @@ partagent pas leur API server.
   sur le host public), `controlPlane.proxy.extraSANs` ; réutilisation de l'ingress public
   existant de l'API k8s (pas de nouvel Ingress).
 - **OpenBao** : méthode `auth/jwt` (config discovery ou `jwks_url`), policy
-  `eso-openbao-read`, rôle `eso-openbao`.
-- **ESO** : `ClusterSecretStore` (provider vault, `auth.jwt`), ServiceAccount
+  `eso-openbao-kv` (read `secret/eso/*` + write `secret/eso-push/*`), rôle `eso-openbao`.
+- **ESO** : `SecretStore` namespaced `openbao` (provider vault, `auth.jwt`),
+  `ExternalSecret` + `PushSecret` d'exemple, ServiceAccount
   `external-secrets/eso-openbao-auth`.
 - **Réseau** : egress OpenBao → host public de l'API du vcluster ESO ; egress ESO →
   OpenBao public.

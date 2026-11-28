@@ -10,6 +10,10 @@ OpenBao à partir de l'identité Kubernetes de son vcluster, via OIDC/JWKS.
 - `vcluster/` — livrables vcluster (v0.35).
   - `eso-values.yaml` : patch des values (issuer OIDC + SAN).
   - `README.md` : URL JWKS, claims et usages OpenBao/ESO.
+- `eso/` — exemples ESO dans le cluster ESO.
+  - `secretstore-openbao.yaml` : `SecretStore` ciblant OpenBao.
+  - `externalsecret-openbao.yaml` : `ExternalSecret` (pull `eso/*`).
+  - `pushsecret-openbao.yaml` : `PushSecret` (push `eso-push/*`).
 
 ## Principe
 
