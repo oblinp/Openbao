@@ -22,6 +22,9 @@ partagent pas leur API server.
   pour le push, avec un `ExternalSecret` et un `PushSecret` d'exemple.
 - **Pas** de `TokenReview` cross-cluster, **pas** de `system:auth-delegator`, **pas** de
   jeton reviewer longue durée.
+- Faire confiance aux CA internes : CA du proxy du vcluster ESO côté OpenBao
+  (`oidc_discovery_ca_pem`/`jwks_ca_pem`), CA d'OpenBao côté ESO (`caProvider`), les deux
+  ingress étant en TLS passthrough.
 
 ## Capabilities
 
@@ -45,7 +48,7 @@ partagent pas leur API server.
 - **ESO** : `SecretStore` read `openbao` + `SecretStore` write `openbao-push` (provider
   vault, `auth.jwt`), `ExternalSecret` + `PushSecret` d'exemple, ServiceAccount
   `external-secrets/eso-openbao-auth`.
-- **Réseau** : egress OpenBao → host public de l'API du vcluster ESO ; egress ESO →
-  OpenBao public.
+- **Réseau / TLS** : egress OpenBao → host public de l'API du vcluster ESO ; egress ESO →
+  OpenBao public ; ingress en TLS passthrough → CA internes distribuées des deux côtés.
 - **Sécurité** : les deux API k8s sont déjà publiques ; on s'appuie sur l'authentification
   native de l'API pour les autres chemins ; pas de credential statique inter-cluster.

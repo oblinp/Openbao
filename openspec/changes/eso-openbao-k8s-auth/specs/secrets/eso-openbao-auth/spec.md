@@ -35,6 +35,23 @@ effectuer d'appel `TokenReview` vers l'API du vcluster ESO.
 - **WHEN** un jeton dont la signature ne correspond à aucune clé JWKS est présenté
 - **THEN** OpenBao refuse l'authentification
 
+### Requirement: Confiance TLS des endpoints en passthrough
+Les ingress des deux vclusters étant en TLS passthrough, OpenBao SHALL faire confiance à
+la CA qui signe le certificat du proxy du vcluster ESO pour valider l'endpoint JWKS, et
+ESO SHALL faire confiance à la CA qui signe le certificat HTTPS d'OpenBao.
+
+#### Scenario: JWKS validé avec la CA du vcluster ESO
+- **WHEN** OpenBao récupère le JWKS via l'endpoint public signé par la CA du vcluster ESO et que cette CA est fournie (`oidc_discovery_ca_pem` ou `jwks_ca_pem`)
+- **THEN** la validation TLS et la récupération des clés réussissent
+
+#### Scenario: CA du vcluster ESO absente
+- **WHEN** OpenBao tente de joindre l'endpoint JWKS sans la CA correspondante
+- **THEN** la connexion TLS échoue et aucune clé n'est récupérée
+
+#### Scenario: ESO valide le certificat d'OpenBao
+- **WHEN** un `SecretStore` ESO présente `caProvider` avec la CA d'OpenBao
+- **THEN** la connexion TLS à OpenBao réussit ; sans cette CA, la connexion échoue
+
 ### Requirement: Rôles read et write bornés au ServiceAccount ESO
 OpenBao SHALL exposer deux rôles distincts, `eso-openbao-read` et `eso-openbao-write`, qui
 n'autorisent que les jetons dont `iss` correspond à l'émetteur du vcluster ESO, `aud`
@@ -100,8 +117,9 @@ d'identifiant applicatif longue durée.
 
 ### Requirement: Exposition via l'ingress public existant de l'API
 L'endpoint OIDC/JWKS SHALL être servi par l'ingress public existant de l'API du vcluster
-ESO, dont le host public correspond à l'`iss` des jetons ; les chemins autres que la
-découverte et le JWKS restent protégés par l'authentification native de l'API Kubernetes.
+ESO (TLS passthrough), dont le host public correspond à l'`iss` des jetons ; l'ingress
+transmet tous les chemins, et les chemins autres que la découverte et le JWKS restent
+protégés par l'authentification native de l'API Kubernetes.
 
 #### Scenario: Découverte et JWKS joignables publiquement
 - **WHEN** un client interroge `https://<eso-api-host>/.well-known/openid-configuration`

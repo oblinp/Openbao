@@ -42,12 +42,16 @@ Attendu : `iss` = host public, `aud` contient `openbao`, `sub` = SA ESO.
 ```bash
 bao auth enable jwt
 
+# Ingress en TLS passthrough : fournir la CA qui signe le certificat du proxy vcluster.
 # Option A : découverte OIDC (récupère jwks_uri automatiquement)
-bao write auth/jwt/config oidc_discovery_url="https://<eso-api-host>"
+bao write auth/jwt/config \
+  oidc_discovery_url="https://<eso-api-host>" \
+  oidc_discovery_ca_pem=@vclusterB-ca.pem
 
 # Option B : sans découverte
 # bao write auth/jwt/config \
 #   jwks_url="https://<eso-api-host>/openid/v1/jwks" \
+#   jwks_ca_pem=@vclusterB-ca.pem \
 #   bound_issuer="https://<eso-api-host>"
 
 # Policy READ (pull) — lecture seule
@@ -94,6 +98,10 @@ spec:
       server: https://<openbao-host>
       path: secret
       version: v2
+      caProvider:                       # TLS passthrough : CA d'OpenBao
+        type: ConfigMap
+        name: openbao-ca
+        key: ca.crt
       auth:
         jwt:
           path: jwt
@@ -112,6 +120,10 @@ spec:
       server: https://<openbao-host>
       path: secret
       version: v2
+      caProvider:                       # TLS passthrough : CA d'OpenBao
+        type: ConfigMap
+        name: openbao-ca
+        key: ca.crt
       auth:
         jwt:
           path: jwt
@@ -125,15 +137,31 @@ spec:
 - `ExternalSecret` : utilise le Store read `openbao`, lit `secret/eso/*`.
 - `PushSecret` : utilise le Store write `openbao-push`, écrit `secret/eso-push/*`.
 
+## TLS passthrough — distribution des CA
+
+L'ingress ne termine pas TLS : le certificat présenté est celui du backend (CA interne).
+
+```bash
+# CA du proxy du vcluster ESO (à fournir à OpenBao via oidc_discovery_ca_pem/jwks_ca_pem)
+openssl s_client -connect <eso-api-host>:443 -servername <eso-api-host> -showcerts </dev/null 2>/dev/null \
+  | awk '/BEGIN CERTIFICATE/{c=1} c{print} /END CERTIFICATE/{c=0}' > chain-eso.pem
+# le certificat racine de la chaîne (dernier bloc) est la CA de confiance
+
+# CA servant le certificat HTTPS d'OpenBao (à placer dans le ConfigMap `openbao-ca` côté ESO)
+openssl s_client -connect <openbao-host>:443 -servername <openbao-host> -showcerts </dev/null 2>/dev/null \
+  | awk '/BEGIN CERTIFICATE/{c=1} c{print} /END CERTIFICATE/{c=0}' > chain-openbao.pem
+```
+
+- OpenBao → vcluster ESO : `oidc_discovery_ca_pem` (ou `jwks_ca_pem`) = CA du proxy vcluster.
+- ESO → OpenBao : `caProvider` (ConfigMap `openbao-ca`) = CA d'OpenBao.
+
 ## Notes de sécurité / exploitation
 
 - OpenBao ne contacte jamais l'API du vcluster B : il récupère uniquement le JWKS public
   et vérifie la signature. Seul ESO génère son jeton via `TokenRequest`, dans son cluster.
 - L'ingress public expose toute l'API : s'assurer que l'authentification native reste
   active (pas d'`--anonymous-auth=true`) et que seuls découverte/JWKS sont anonymes.
-- Si l'ingress public est en **passthrough TLS**, le certificat présenté est celui du proxy
-  vcluster (auto-signé) : ajouter `<eso-api-host>` aux `proxy.extraSANs` et fournir
-  `jwks_ca_pem` à OpenBao. Si l'ingress termine le TLS avec une CA publique, rien à
-  configurer côté OpenBao.
+- TLS passthrough : `<eso-api-host>` doit être dans `proxy.extraSANs` et les CA internes
+  doivent être distribuées des deux côtés, sinon les connexions TLS échouent.
 - La rotation des clés de signature du vcluster est prise en compte au rechargement du
   JWKS par OpenBao ; prévoir une fenêtre de grâce et vérifier après upgrade.

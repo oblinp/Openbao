@@ -1,0 +1,18 @@
+# CA d'OpenBao pour les SecretStore ESO (namespace `external-secrets`).
+# Les ingress des vclusters étant en TLS passthrough, ESO voit le certificat servi par
+# OpenBao (CA interne). On fournit cette CA via caProvider pour valider la connexion TLS.
+#
+# Remplacer le contenu par le certificat CA (PEM) qui signe le certificat HTTPS d'OpenBao
+# (récupérable via le secret cert-manager d'OpenBao ou via :
+#   openssl s_client -connect <openbao-host>:443 -servername <openbao-host> -showcerts </dev/null ).
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openbao-ca
+  namespace: external-secrets
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    <CA_OPENBAO_PEM>
+    -----END CERTIFICATE-----
