@@ -1,0 +1,21 @@
+# ProviderConfig namespaced (vault.m.upbound.io/v1beta1).
+# Le token doit pouvoir gérer auth/jwt/*, sys/policies/acl/* et (option) sys/mounts/*.
+# Créer le Secret dans le même namespace que ce ProviderConfig :
+#   kubectl -n openbao-config create secret generic openbao-crossplane-token \
+#     --from-literal=token='<OPENBAO_TOKEN>'
+#
+# Placeholder : <openbao-host>
+
+apiVersion: vault.m.upbound.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: openbao
+  namespace: openbao-config
+spec:
+  address: https://<openbao-host>
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: openbao-config
+      name: openbao-crossplane-token
+      key: token

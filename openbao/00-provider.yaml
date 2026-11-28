@@ -1,0 +1,8 @@
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-vault
+spec:
+  # Provider Upbound (Upjet) exposant les MR namespaced `*.vault.m.upbound.io`.
+  # Prérequis : Crossplane installé dans le cluster.
+  package: xpkg.upbound.io/upbound/provider-vault:v4.1.1

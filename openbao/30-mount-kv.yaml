@@ -1,0 +1,20 @@
+# OPTIONNEL — monter le KV v2 `secret` via Crossplane.
+# À ne pas appliquer si le mount est déjà géré (Crossplane tenterait de l'adopter).
+#
+# Placeholder : aucun (path `secret`).
+
+apiVersion: vault.vault.m.upbound.io/v1alpha1
+kind: Mount
+metadata:
+  name: secret
+  namespace: openbao-config
+spec:
+  forProvider:
+    path: secret
+    type: kv
+    description: KV v2 pour ESO
+    options:
+      version: "2"
+  providerConfigRef:
+    name: openbao
+    kind: ProviderConfig

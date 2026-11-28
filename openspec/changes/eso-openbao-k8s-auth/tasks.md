@@ -5,7 +5,7 @@
 - [ ] 1.1 Relever le nom du vcluster ESO (release), son namespace hôte et le nom de son Service (= nom de release) ; vérifier avec `kubectl -n <ns> get svc` que le Service expose 443→8443
 - [ ] 1.2 Confirmer que l'ingress public de l'API du vcluster ESO est en TLS passthrough et relever le host public ; vérifier `kubectl get ingress -n <ns>` et `curl -skI https://<eso-api-host>/`
 - [ ] 1.3 Confirmer la distro du vcluster v0.35 (`k8s` par défaut ou `k3s`) ; si `k3s`, adapter l'emplacement des `extraArgs` dans `vcluster/eso-values.yaml`
-- [ ] 1.4 Renseigner les hosts réels (`<eso-api-host>`, `<openbao-host>`), le mount KV et les préfixes (défaut `secret/` + `eso/` pull + `eso-push/` push), puis vérifier que ces valeurs remplacent tous les placeholders de `vcluster/eso-values.yaml`, `vcluster/README.md`, `eso/read/*.yaml` et `eso/write/*.yaml`
+- [ ] 1.4 Renseigner les hosts réels (`<eso-api-host>`, `<openbao-host>`), le mount KV et les préfixes (défaut `secret/` + `eso/` pull + `eso-push/` push), puis vérifier que ces valeurs remplacent tous les placeholders de `vcluster/eso-values.yaml`, `vcluster/README.md`, `eso/read/*.yaml`, `eso/write/*.yaml` et `openbao/*.yaml`
 - [ ] 1.5 Confirmer les deux namespaces ESO (`eso-read`, `eso-write`) et le nom de SA commun (`eso-openbao-auth`, un par namespace) ; vérifier qu'ils sont absents ou sans conflit (`kubectl get ns eso-read eso-write`)
 
 ## 2. vCluster ESO — émetteur OIDC/JWKS
@@ -22,13 +22,13 @@
 - [ ] 3.3 Extraire la CA custom du proxy du vcluster ESO (qui signe le certificat présenté sur `<eso-api-host>`) dans `vclusterB-ca.pem` et vérifier `openssl verify -CAfile vclusterB-ca.pem <(openssl s_client ...)` ; ce fichier servira à `oidc_discovery_ca_pem`/`jwks_ca_pem`
 - [ ] 3.4 Vérifier que le certificat d'OpenBao est valide (CA publique) depuis le vcluster ESO (`curl -sI https://<openbao-host>/`) : aucune CA custom (`caProvider`/`caBundle`) n'est nécessaire côté ESO
 
-## 4. OpenBao — auth JWT, policies et rôles read/write
+## 4. OpenBao — configuration Crossplane (MR namespaced)
 
-- [ ] 4.1 Activer l'auth JWT (`bao auth enable jwt`) et configurer la découverte OIDC avec la CA du vcluster (`bao write auth/jwt/config oidc_discovery_url=https://<eso-api-host> oidc_discovery_ca_pem=@vclusterB-ca.pem`) ; vérifier `bao read auth/jwt/config` (ou variante `jwks_url` + `jwks_ca_pem` + `bound_issuer`)
-- [ ] 4.2 Écrire la policy `eso-openbao-read` (read `secret/data/eso/*`, read+list `secret/metadata/eso/*`, aucun droit d'écriture) ; vérifier `bao policy read eso-openbao-read`
-- [ ] 4.3 Écrire la policy `eso-openbao-write` (create+read+update `secret/data/eso-push/*`, create+read+update+list `secret/metadata/eso-push/*`, aucun accès à `eso/*`) ; vérifier `bao policy read eso-openbao-write`
-- [ ] 4.4 Créer le rôle `eso-openbao-read` avec `bound_claims.sub=system:serviceaccount:eso-read:eso-openbao-auth` et `token_policies=eso-openbao-read` ; vérifier `bao read auth/jwt/role/eso-openbao-read`
-- [ ] 4.5 Créer le rôle `eso-openbao-write` avec `bound_claims.sub=system:serviceaccount:eso-write:eso-openbao-auth` et `token_policies=eso-openbao-write` ; vérifier `bao read auth/jwt/role/eso-openbao-write`
+- [ ] 4.1 Installer Crossplane provider-vault (`kubectl apply -f openbao/00-provider.yaml`) et attendre `kubectl wait --for=condition=Healthy provider/provider-vault --timeout=300s`
+- [ ] 4.2 Créer le namespace `openbao-config` et le Secret `openbao-crossplane-token` (token bootstrap avec droits `auth/jwt/*`, `sys/policies/acl/*`, et `sys/mounts/*` si le Mount KV est géré) ; vérifier `kubectl -n openbao-config get secret openbao-crossplane-token`
+- [ ] 4.3 Renseigner `<openbao-host>`, `<eso-api-host>` et `<VCLUSTER_B_CA_PEM>` dans `openbao/20-providerconfig.yaml` et `openbao/40-auth-backend-jwt.yaml`
+- [ ] 4.4 Appliquer `kubectl apply -k openbao/` et vérifier `kubectl -n openbao-config get providerconfig,authbackend,authbackendrole,policy` : ressources `Ready`/`Synced` (pas de `NotReady`)
+- [ ] 4.5 Vérifier côté OpenBao en lecture : `bao read auth/jwt/config`, `bao read auth/jwt/role/eso-openbao-read`, `bao read auth/jwt/role/eso-openbao-write`, `bao policy read eso-openbao-read`
 - [ ] 4.6 Tester le login read avec le jeton de `eso-read` : `bao write auth/jwt/login role=eso-openbao-read jwt=$TOKEN_READ` retourne un token avec la policy `eso-openbao-read`
 - [ ] 4.7 Tester le login write avec le jeton de `eso-write` : `bao write auth/jwt/login role=eso-openbao-write jwt=$TOKEN_WRITE` retourne un token avec la policy `eso-openbao-write`
 - [ ] 4.8 Tester le croisement : le jeton de `eso-read` présenté au rôle `eso-openbao-write` (et l'inverse) est refusé
@@ -59,4 +59,4 @@
 - [ ] 7.1 Vérifier que `vcluster/README.md` (doc JWKS + policies/rôles read/write + `sub` par namespace + CA custom de l'API k8s) correspond aux hosts et préfixes réels
 - [ ] 7.2 Vérifier que `eso/README.md` décrit les deux namespaces, l'ordre d'application (namespaces/SAs → 2 Stores → ExternalSecret → PushSecret) et la séparation read/write
 - [ ] 7.3 Consigner la procédure de rotation des clés de signature du vcluster et la fenêtre de grâce côté OpenBao, et vérifier qu'elle référence les bonnes URLs
-- [ ] 7.4 Recenser les fichiers livrés (`vcluster/eso-values.yaml`, `vcluster/README.md`, `eso/README.md`, `eso/read/{namespace,serviceaccount,secretstore,externalsecret}.yaml`, `eso/write/{namespace,serviceaccount,secretstore,pushsecret}.yaml`) et vérifier qu'ils sont cohérents avec `design.md`
+- [ ] 7.4 Recenser les fichiers livrés (`vcluster/eso-values.yaml`, `vcluster/README.md`, `eso/README.md`, `eso/read/{namespace,serviceaccount,secretstore,externalsecret}.yaml`, `eso/write/{namespace,serviceaccount,secretstore,pushsecret}.yaml`, `openbao/README.md` et les MR `openbao/*.yaml`) et vérifier qu'ils sont cohérents avec `design.md`

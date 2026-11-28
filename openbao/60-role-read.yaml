@@ -1,0 +1,25 @@
+# Rôle JWT READ — lié au SA du namespace eso-read (sub par namespace).
+
+apiVersion: jwt.vault.m.upbound.io/v1alpha1
+kind: AuthBackendRole
+metadata:
+  name: eso-openbao-read
+  namespace: openbao-config
+spec:
+  forProvider:
+    backendRef:
+      name: jwt
+    roleName: eso-openbao-read
+    roleType: jwt
+    userClaim: sub
+    boundAudiences:
+      - openbao
+    boundClaims:
+      iss: https://<eso-api-host>
+      sub: system:serviceaccount:eso-read:eso-openbao-auth
+    tokenPolicies:
+      - eso-openbao-read
+    tokenTtl: 3600
+  providerConfigRef:
+    name: openbao
+    kind: ProviderConfig

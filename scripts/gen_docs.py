@@ -52,7 +52,7 @@ def main() -> None:
     copy_markdown(CHANGE, DOCS / CHANGE_REL)
     copy_diagrams()
 
-    for name in ("vcluster", "eso"):
+    for name in ("vcluster", "eso", "openbao"):
         copy_markdown(ROOT / name, DOCS / name)
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -64,6 +64,7 @@ def main() -> None:
         f"- [Tâches]({CHANGE_REL.as_posix()}/tasks.md)\n"
         "- [Diagramme](diagramme.md)\n"
         "- [Livrable vCluster](vcluster/README.md)\n"
+        "- [Livrable OpenBao (Crossplane)](openbao/README.md)\n"
         "- [Livrable ESO](eso/README.md)\n"
     )
     (DOCS / "index.md").write_text(readme + links, encoding="utf-8")

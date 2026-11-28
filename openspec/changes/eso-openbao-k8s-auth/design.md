@@ -18,6 +18,8 @@
 - Les ressources ESO sont réparties sur **deux namespaces** dans le vcluster ESO :
   `eso-read` (pull) et `eso-write` (push), chacun avec son SA `eso-openbao-auth` et son
   `SecretStore`. Le contrôleur ESO reste dans `external-secrets`.
+- La configuration OpenBao (auth JWT, policies, rôles) est déclarative via **Crossplane
+  provider-vault** (MR namespaced `*.vault.m.upbound.io`) ; manifests dans `openbao/`.
 - **Les API k8s utilisent une CA custom** (ingress des vclusters en TLS passthrough) : le
   certificat présenté par le vcluster ESO est signé par cette CA custom, qu'OpenBao doit
   connaître pour valider le JWKS. **OpenBao est exposé sur une ingress dédiée avec un
@@ -110,6 +112,13 @@ SAs de `eso-read` et `eso-write` (`serviceaccounts/token`).
   (CA publique) ; aucun `caProvider`/`caBundle` n'est nécessaire.
 Alternative écartée : `tlsSkipVerify`/insecure (désactive la vérification).
 
+### 9. Configuration OpenBao déclarative via Crossplane provider-vault (MR namespaced)
+Les policies, l'auth JWT et les rôles sont des **Managed Resources namespaced** du
+provider-vault Upbound (`*.vault.m.upbound.io`, `ProviderConfig` namespaced), appliqués
+dans le namespace `openbao-config`. Le token du provider (bootstrap) est un Secret non
+versionné ; il ne remplace pas l'identité ESO (validée par JWKS). Alternative écartée :
+scripts `bao write` impératifs (pas de réconciliation/drift GitOps).
+
 ## Configuration de référence
 
 ### vcluster B (ESO) — values (v0.35)
@@ -134,47 +143,47 @@ Le host public existant (`<eso-api-host>`) doit déjà pointer vers le Service d
 plane du vcluster B (nom de release ; confirmé dans le chart : `metadata.name: {{
 .Release.Name }}`). Rien à créer côté ingress.
 
-### OpenBao (vcluster A)
+### OpenBao (vcluster A) — Crossplane provider-vault
+
+La configuration est déclarative, gérée par **Crossplane `provider-vault`** (Upbound
+v4.1.1) avec des **MR namespaced** (`*.vault.m.upbound.io`, ProviderConfig namespaced).
+Les manifests complets sont dans `openbao/` :
+
+- `ProviderConfig` (token de bootstrap dans un Secret non versionné) ;
+- `AuthBackend` (`type: jwt`, `path: jwt`, `jwksUrl`, `jwksCaPem`, `boundIssuer`) ;
+- `Policy` x2 (read/write) ;
+- `AuthBackendRole` x2 (`boundClaims` avec `iss` + `sub`, `boundAudiences`, policies).
+
+Extrait (rôle read) :
+
+```yaml
+apiVersion: jwt.vault.m.upbound.io/v1alpha1
+kind: AuthBackendRole
+metadata: { name: eso-openbao-read, namespace: openbao-config }
+spec:
+  forProvider:
+    backendRef: { name: jwt }
+    roleName: eso-openbao-read
+    roleType: jwt
+    userClaim: sub
+    boundAudiences: [openbao]
+    boundClaims:
+      iss: https://<eso-api-host>
+      sub: system:serviceaccount:eso-read:eso-openbao-auth
+    tokenPolicies: [eso-openbao-read]
+    tokenTtl: 3600
+  providerConfigRef: { name: openbao, kind: ProviderConfig }
+```
+
+L'`AuthBackend` porte `jwksUrl`, `jwksCaPem` (CA custom du proxy vcluster ESO) et
+`boundIssuer`. Vérification (lecture) :
 
 ```bash
-bao auth enable jwt
-# passthrough : fournir la CA qui signe le certificat du proxy vcluster ESO
-bao write auth/jwt/config \
-  oidc_discovery_url="https://<eso-api-host>" \
-  oidc_discovery_ca_pem=@vclusterB-ca.pem
-# variante sans découverte :
-# bao write auth/jwt/config \
-#   jwks_url="https://<eso-api-host>/openid/v1/jwks" \
-#   jwks_ca_pem=@vclusterB-ca.pem \
-#   bound_issuer="https://<eso-api-host>"
-
-# Policy READ (pull) — lecture seule
-bao policy write eso-openbao-read - <<'EOT'
-path "secret/data/eso/*"     { capabilities = ["read"] }
-path "secret/metadata/eso/*" { capabilities = ["read", "list"] }
-EOT
-
-# Policy WRITE (push) — écriture sur préfixe distinct
-bao policy write eso-openbao-write - <<'EOT'
-path "secret/data/eso-push/*"     { capabilities = ["create", "read", "update"] }
-path "secret/metadata/eso-push/*" { capabilities = ["create", "read", "update", "list"] }
-EOT
-
-# Rôle READ (SA du namespace eso-read)
-bao write auth/jwt/role/eso-openbao-read \
-  role_type=jwt user_claim=sub \
-  bound_audiences=openbao \
-  bound_issuer="https://<eso-api-host>" \
-  bound_claims='{"sub":"system:serviceaccount:eso-read:eso-openbao-auth"}' \
-  token_policies=eso-openbao-read token_ttl=1h
-
-# Rôle WRITE (SA du namespace eso-write)
-bao write auth/jwt/role/eso-openbao-write \
-  role_type=jwt user_claim=sub \
-  bound_audiences=openbao \
-  bound_issuer="https://<eso-api-host>" \
-  bound_claims='{"sub":"system:serviceaccount:eso-write:eso-openbao-auth"}' \
-  token_policies=eso-openbao-write token_ttl=1h
+kubectl -n openbao-config get providerconfig,authbackend,authbackendrole,policy
+bao read auth/jwt/config
+bao read auth/jwt/role/eso-openbao-read
+bao read auth/jwt/role/eso-openbao-write
+bao policy read eso-openbao-read
 ```
 
 ### ESO (vcluster B) — exemples
@@ -284,6 +293,9 @@ vcluster B par OpenBao ; seul ESO le génère localement via `TokenRequest`.
 - **CA custom de l'API k8s** : sans `oidc_discovery_ca_pem`/`jwks_ca_pem` côté OpenBao, la
   validation TLS du JWKS échoue. Prévoir la distribution et le renouvellement de cette CA.
   Côté ESO, OpenBao a un certificat valide (aucune CA custom requise).
+- **Crossplane provider-vault** → installer le provider et fournir un token de bootstrap
+  avec les droits requis (`auth/jwt/*`, `sys/policies/acl/*`) ; sans lui, les MR restent
+  `NotReady`. Ce token est un credential de gestion, distinct de l'identité ESO.
 - **Deux namespaces / deux SA** → créer `eso-read` et `eso-write`, un SA
   `eso-openbao-auth` par namespace, et câbler chaque `bound_claims.sub`. Une erreur de
   `sub` casse le login ; un Store pointant le mauvais Store/SA est détecté par les tests
@@ -308,8 +320,8 @@ vcluster B par OpenBao ; seul ESO le génère localement via `TokenRequest`.
    (CA publique).
 2. Appliquer les values vcluster B (issuer aligné + SAN) si l'émetteur diffère ; vérifier
    la découverte et le JWKS via le host public (avec la CA custom du vcluster).
-3. Configurer OpenBao (`auth/jwt` avec `oidc_discovery_ca_pem`/`jwks_ca_pem`, policies et
-   rôles read/write).
+3. Appliquer les MR Crossplane (`openbao/`) : ProviderConfig, `AuthBackend` JWT (JWKS +
+   CA custom), policies et rôles read/write.
 4. Créer les namespaces `eso-read`/`eso-write` et leurs SAs, déployer les deux Stores puis
    les exemples `eso/` (ExternalSecret sur le Store read, PushSecret sur le Store write)
    et vérifier pull/push.

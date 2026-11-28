@@ -1,0 +1,16 @@
+# Policy WRITE (push) — écriture sur le préfixe eso-push/* uniquement.
+
+apiVersion: vault.vault.m.upbound.io/v1alpha1
+kind: Policy
+metadata:
+  name: eso-openbao-write
+  namespace: openbao-config
+spec:
+  forProvider:
+    name: eso-openbao-write
+    policy: |
+      path "secret/data/eso-push/*"     { capabilities = ["create", "read", "update"] }
+      path "secret/metadata/eso-push/*" { capabilities = ["create", "read", "update", "list"] }
+  providerConfigRef:
+    name: openbao
+    kind: ProviderConfig

@@ -43,6 +43,10 @@ Attendu : `iss` = host public, `aud` contient `openbao`, `sub` =
 
 ## Usage côté OpenBao
 
+En production, cette configuration est gérée par les **MR Crossplane** (`openbao/`). Les
+commandes `bao` ci-dessous sont la référence équivalente (vérification/dépannage), avec
+`bound_issuer` porté par le backend (`oidc_discovery_url` ou `jwks_url` + `bound_issuer`).
+
 ```bash
 bao auth enable jwt
 
@@ -71,19 +75,18 @@ path "secret/metadata/eso-push/*" { capabilities = ["create", "read", "update", 
 EOT
 
 # Rôle READ (SA du namespace eso-read)
+# bound_issuer est porté par le backend (config ci-dessus), pas par le rôle.
 bao write auth/jwt/role/eso-openbao-read \
   role_type=jwt user_claim=sub \
   bound_audiences=openbao \
-  bound_issuer="https://<eso-api-host>" \
-  bound_claims='{"sub":"system:serviceaccount:eso-read:eso-openbao-auth"}' \
+  bound_claims='{"iss":"https://<eso-api-host>","sub":"system:serviceaccount:eso-read:eso-openbao-auth"}' \
   token_policies=eso-openbao-read token_ttl=1h
 
 # Rôle WRITE (SA du namespace eso-write)
 bao write auth/jwt/role/eso-openbao-write \
   role_type=jwt user_claim=sub \
   bound_audiences=openbao \
-  bound_issuer="https://<eso-api-host>" \
-  bound_claims='{"sub":"system:serviceaccount:eso-write:eso-openbao-auth"}' \
+  bound_claims='{"iss":"https://<eso-api-host>","sub":"system:serviceaccount:eso-write:eso-openbao-auth"}' \
   token_policies=eso-openbao-write token_ttl=1h
 ```
 

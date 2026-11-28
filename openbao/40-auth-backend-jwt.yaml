@@ -1,0 +1,27 @@
+# AuthBackend JWT/OIDC (namespaced) — valide les jetons SA du vcluster ESO via JWKS.
+# - `jwksCaPem` : CA custom qui signe le certificat du proxy vcluster ESO (obligatoire ici).
+# - `boundIssuer` : doit valoir l'issuer public des jetons (host de l'API ESO).
+# Variante découverte : remplacer jwksUrl/jwksCaPem par
+#   oidcDiscoveryUrl / oidcDiscoveryCaPem.
+#
+# Placeholders : <eso-api-host>, <VCLUSTER_B_CA_PEM>
+
+apiVersion: jwt.vault.m.upbound.io/v1alpha1
+kind: AuthBackend
+metadata:
+  name: jwt
+  namespace: openbao-config
+spec:
+  forProvider:
+    type: jwt
+    path: jwt
+    description: ESO Kubernetes identity via JWKS
+    jwksUrl: https://<eso-api-host>/openid/v1/jwks
+    jwksCaPem: |
+      -----BEGIN CERTIFICATE-----
+      <VCLUSTER_B_CA_PEM>
+      -----END CERTIFICATE-----
+    boundIssuer: https://<eso-api-host>
+  providerConfigRef:
+    name: openbao
+    kind: ProviderConfig

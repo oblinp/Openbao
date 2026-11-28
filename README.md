@@ -11,6 +11,9 @@ OpenBao à partir de l'identité Kubernetes de son vcluster, via OIDC/JWKS.
 - `vcluster/` — livrables vcluster (v0.35).
   - `eso-values.yaml` : patch des values (issuer OIDC + SAN).
   - `README.md` : URL JWKS, claims et usages OpenBao/ESO.
+- `openbao/` — configuration OpenBao via Crossplane `provider-vault` (MR namespaced).
+  - `README.md` : provider, ProviderConfig, token, application, vérification.
+  - `*.yaml` : `ProviderConfig`, `AuthBackend` JWT, policies et rôles read/write.
 - `eso/` — exemples ESO dans le cluster ESO, répartis sur deux namespaces.
   - `read/` (ns `eso-read`) : namespace, SA `eso-openbao-auth`, `SecretStore read`
     (rôle `eso-openbao-read`), `ExternalSecret` (pull `eso/*`).

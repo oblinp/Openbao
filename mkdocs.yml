@@ -40,4 +40,5 @@ nav:
       - Tâches: openspec/changes/eso-openbao-k8s-auth/tasks.md
   - Livrables:
       - vCluster: vcluster/README.md
+      - OpenBao (Crossplane): openbao/README.md
       - ESO: eso/README.md

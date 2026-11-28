@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 10-namespace.yaml
+  - 20-providerconfig.yaml
+  - 40-auth-backend-jwt.yaml
+  - 50-policy-read.yaml
+  - 51-policy-write.yaml
+  - 60-role-read.yaml
+  - 61-role-write.yaml
+  # Optionnel : décommenter si le mount KV `secret` n'est pas déjà géré.
+  # - 30-mount-kv.yaml

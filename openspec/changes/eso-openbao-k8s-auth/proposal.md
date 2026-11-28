@@ -14,9 +14,10 @@ partagent pas leur API server.
 - Publier l'identité K8s du vcluster ESO (vcluster v0.35) via l'endpoint **OIDC/JWKS**
   déjà servi par l'ingress public de son API k8s (`/.well-known/openid-configuration` et
   `/openid/v1/jwks`), en alignant `--service-account-issuer` sur le host public existant.
-- Activer l'auth **JWT/OIDC** d'OpenBao et créer **deux rôles distincts** bornés à l'`iss`,
-  à l'`aud` et au `sub` du ServiceAccount ESO : un rôle read (policy lecture du pull) et un
-  rôle write (policy écriture du push, préfixe distinct).
+- Configurer OpenBao de façon déclarative via **Crossplane provider-vault** (MR namespaced
+  `*.vault.m.upbound.io`) : activer l'auth **JWT/OIDC** et créer **deux rôles distincts**
+  bornés à l'`iss`, à l'`aud` et au `sub` du ServiceAccount de chaque namespace, un rôle
+  read (policy lecture du pull) et un rôle write (policy écriture du push, préfixe distinct).
 - Fournir **deux `SecretStore`** ESO dans **deux namespaces** (`eso-read` et `eso-write`),
   chacun avec son SA `eso-openbao-auth` local : `openbao` (read) pour le pull et
   `openbao-push` (write) pour le push, avec un `ExternalSecret` et un `PushSecret` d'exemple.
@@ -42,9 +43,9 @@ partagent pas leur API server.
 - **vcluster ESO** (v0.35) : `controlPlane.distro.k8s.apiServer.extraArgs` (issuer aligné
   sur le host public), `controlPlane.proxy.extraSANs` ; réutilisation de l'ingress public
   existant de l'API k8s (pas de nouvel Ingress).
-- **OpenBao** : méthode `auth/jwt` (config discovery ou `jwks_url`) ; policy
-  `eso-openbao-read` + rôle `eso-openbao-read` (lecture `eso/*`) ; policy
-  `eso-openbao-write` + rôle `eso-openbao-write` (écriture `eso-push/*`).
+- **OpenBao** : configuration déclarative via **Crossplane provider-vault** (MR namespaced
+  `*.vault.m.upbound.io`) : `AuthBackend` JWT, policies `eso-openbao-read` /
+  `eso-openbao-write` et rôles read/write (`boundClaims` avec `iss` + `sub` par namespace).
 - **ESO** : namespaces `eso-read` et `eso-write`, chacun avec un SA `eso-openbao-auth` et
   un `SecretStore` (read `openbao` / write `openbao-push`), `ExternalSecret` (ns
   `eso-read`) + `PushSecret` (ns `eso-write`) d'exemple ; rôles OpenBao liés au `sub` de
