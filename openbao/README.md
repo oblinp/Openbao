@@ -75,8 +75,12 @@ bao policy read eso-openbao-read
 
 ## Notes
 
-- `AuthBackend.jwksCaPem` est un champ chaîne : en GitOps, préférer une Composition
-  Crossplane qui injecte la CA depuis un Secret plutôt que l'inline literal.
+- `AuthBackend.jwksCaPem` est un **champ chaîne** : le provider v4.1.1 n'expose **pas** de
+  `jwksCaPemSecretRef` (seuls `oidcClientSecretSecretRef` et
+  `oidcClientSecretWoSecretRef` existent, pour les secrets OIDC). Pour ne pas inliner la CA,
+  utiliser une Composition Crossplane (`function-extra-resources` pour lire le Secret +
+  `function-patch-and-transform` pour remplir `forProvider.jwksCaPem`). La CA étant un
+  certificat public, l'inline reste acceptable.
 - Les rôles utilisent `backendRef: { name: jwt }` : Crossplane attend que l'`AuthBackend`
   soit prêt avant de créer les rôles.
 - La séparation read/write est portée par les policies et par le `sub` de chaque rôle
