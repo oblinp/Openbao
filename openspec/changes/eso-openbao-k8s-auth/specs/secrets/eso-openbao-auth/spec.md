@@ -14,13 +14,13 @@ l'`iss` des jetons ServiceAccount correspond à un host public dédié, et SHALL
 `/.well-known/openid-configuration` ainsi que `/openid/v1/jwks` sur ce host.
 
 #### Scenario: Découverte OIDC accessible
-- **WHEN** un client interroge `https://<oidc-host>/.well-known/openid-configuration`
-- **THEN** la réponse contient `issuer` égal à `https://<oidc-host>` et `jwks_uri` égal à
-  `https://<oidc-host>/openid/v1/jwks`
+- **WHEN** un client interroge `https://<eso-api-host>/.well-known/openid-configuration`
+- **THEN** la réponse contient `issuer` égal à `https://<eso-api-host>` et `jwks_uri` égal à
+  `https://<eso-api-host>/openid/v1/jwks`
 
 #### Scenario: Jeton SA porte l'émetteur public
 - **WHEN** un jeton est émis pour un ServiceAccount du vcluster ESO
-- **THEN** son claim `iss` vaut exactement `https://<oidc-host>`
+- **THEN** son claim `iss` vaut exactement `https://<eso-api-host>`
 
 ### Requirement: Validation OpenBao par JWKS sans TokenReview
 OpenBao SHALL valider la signature des jetons ESO avec la méthode d'authentification

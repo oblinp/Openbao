@@ -5,7 +5,7 @@
 - [ ] 1.1 Relever le nom du vcluster ESO (release), son namespace hôte et le nom de son Service (= nom de release) ; vérifier avec `kubectl -n <ns> get svc` que le Service expose 443→8443
 - [ ] 1.2 Relever le host public existant de l'API du vcluster ESO (ingress public) et son mode TLS (terminaison publique ou passthrough) ; vérifier `kubectl get ingress -n <ns>` et `curl -sI https://<eso-api-host>/`
 - [ ] 1.3 Confirmer la distro du vcluster v0.35 (`k8s` par défaut ou `k3s`) ; si `k3s`, adapter l'emplacement des `extraArgs` dans `vcluster/eso-values.yaml`
-- [ ] 1.4 Renseigner les hosts réels (`<eso-api-host>`, `openbao.<domaine>`), le mount KV et le préfixe (défaut `secret/` + `eso/`), puis vérifier que ces valeurs remplacent tous les placeholders de `vcluster/eso-values.yaml`
+- [ ] 1.4 Renseigner les hosts réels (`<eso-api-host>`, `<openbao-host>`), le mount KV et le préfixe (défaut `secret/` + `eso/`), puis vérifier que ces valeurs remplacent tous les placeholders de `vcluster/eso-values.yaml` et `vcluster/README.md`
 
 ## 2. vCluster ESO — émetteur OIDC/JWKS
 

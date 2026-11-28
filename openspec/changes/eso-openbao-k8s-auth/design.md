@@ -16,7 +16,7 @@
   les exigences. Hypothèses retenues : KV v2 sur le mount `secret`, préfixe `eso/`, CA TLS
   publique sur les Ingress (pas de `caBundle` côté ESO). Hosts placeholders :
   `<eso-api-host>` (API publique du vcluster ESO, p. ex. `eso.k8s.example.net`) et
-  `openbao.example.net` (OpenBao).
+  `<openbao-host>` (OpenBao, p. ex. `openbao.example.net`).
 
 ## Goals / Non-Goals
 
@@ -126,7 +126,7 @@ metadata:
 spec:
   provider:
     vault:
-      server: https://openbao.example.net
+      server: https://<openbao-host>
       path: secret
       version: v2
       auth:
@@ -197,4 +197,4 @@ vcluster B par OpenBao ; seul ESO le génère localement via `TokenRequest`.
 - Nom réel du mount KV et du préfixe (hypothèse `secret/` + `eso/`).
 - CA TLS de l'ingress public : publique (hypothèse) ou interne (alors `caBundle` et
   `jwks_ca_pem`).
-- Hosts réels (`<eso-api-host>`, `openbao.example.net`).
+- Hosts réels (`<eso-api-host>`, `<openbao-host>`).

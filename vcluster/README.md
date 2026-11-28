@@ -73,7 +73,7 @@ metadata:
 spec:
   provider:
     vault:
-      server: https://openbao.example.net
+      server: https://<openbao-host>
       path: secret
       version: v2
       auth:
