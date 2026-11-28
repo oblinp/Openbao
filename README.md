@@ -7,6 +7,7 @@ OpenBao à partir de l'identité Kubernetes de son vcluster, via OIDC/JWKS.
 
 - `openspec/` — planning OpenSpec (change `eso-openbao-k8s-auth`).
   - `changes/eso-openbao-k8s-auth/` : `proposal.md`, `specs/`, `design.md`, `tasks.md`.
+  - `changes/eso-openbao-k8s-auth/diagrams/` : diagramme d'architecture (HTML autonome + source JSON).
 - `vcluster/` — livrables vcluster (v0.35).
   - `eso-values.yaml` : patch des values (issuer OIDC + SAN).
   - `README.md` : URL JWKS, claims et usages OpenBao/ESO.

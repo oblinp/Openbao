@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Authentification ESO → OpenBao (identité Kubernetes / JWKS)",
+    "locale": "fr",
+    "quality_profile": "showcase",
+    "output": "openspec/changes/eso-openbao-k8s-auth/diagrams/eso-openbao.html"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "eso",
+      "type": "backend",
+      "label": "External Secrets Operator",
+      "sublabel": "vcluster ESO",
+      "tag": "SecretStore read + write"
+    },
+    {
+      "id": "sa",
+      "type": "security",
+      "label": "SA eso-openbao-auth",
+      "sublabel": "external-secrets · jeton court",
+      "tag": "aud=openbao"
+    },
+    {
+      "id": "store_read",
+      "type": "backend",
+      "label": "SecretStore openbao",
+      "sublabel": "pull",
+      "tag": "rôle eso-openbao-read"
+    },
+    {
+      "id": "store_write",
+      "type": "backend",
+      "label": "SecretStore openbao-push",
+      "sublabel": "push",
+      "tag": "rôle eso-openbao-write"
+    },
+    {
+      "id": "ingress_bao",
+      "type": "cloud",
+      "label": "Ingress OpenBao",
+      "sublabel": "cert valide · CA publique"
+    },
+    {
+      "id": "openbao",
+      "type": "security",
+      "label": "OpenBao",
+      "sublabel": "auth/jwt · KV v2",
+      "tag": "validation JWKS"
+    },
+    {
+      "id": "kv_pull",
+      "type": "database",
+      "label": "secret/eso/*",
+      "sublabel": "lecture",
+      "tag": "policy read"
+    },
+    {
+      "id": "kv_push",
+      "type": "database",
+      "label": "secret/eso-push/*",
+      "sublabel": "écriture",
+      "tag": "policy write"
+    },
+    {
+      "id": "ingress_eso",
+      "type": "cloud",
+      "label": "Ingress API ESO",
+      "sublabel": "TLS passthrough · CA custom"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Cluster hôte GKE",
+      "wraps": [
+        "eso",
+        "sa",
+        "store_read",
+        "store_write",
+        "ingress_bao",
+        "openbao",
+        "kv_pull",
+        "kv_push",
+        "ingress_eso"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "vcluster ESO",
+      "wraps": [
+        "eso",
+        "sa",
+        "store_read",
+        "store_write"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "vcluster OpenBao",
+      "wraps": [
+        "openbao",
+        "kv_pull",
+        "kv_push"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "tokenrequest",
+      "from": "eso",
+      "to": "sa",
+      "label": "TokenRequest"
+    },
+    {
+      "id": "external-secret",
+      "from": "eso",
+      "to": "store_read",
+      "label": "ExternalSecret"
+    },
+    {
+      "id": "push-secret",
+      "from": "eso",
+      "to": "store_write",
+      "label": "PushSecret"
+    },
+    {
+      "id": "pull",
+      "from": "store_read",
+      "to": "ingress_bao",
+      "label": "pull · rôle read",
+      "variant": "emphasis"
+    },
+    {
+      "id": "push",
+      "from": "store_write",
+      "to": "ingress_bao",
+      "label": "push · rôle write",
+      "variant": "emphasis"
+    },
+    {
+      "id": "login",
+      "from": "sa",
+      "to": "ingress_bao",
+      "label": "JWT login · aud=openbao",
+      "variant": "security"
+    },
+    {
+      "id": "https",
+      "from": "ingress_bao",
+      "to": "openbao",
+      "label": "HTTPS"
+    },
+    {
+      "id": "jwks",
+      "from": "openbao",
+      "to": "ingress_eso",
+      "label": "JWKS · CA custom",
+      "variant": "security"
+    },
+    {
+      "id": "read",
+      "from": "openbao",
+      "to": "kv_pull",
+      "label": "read · policy read"
+    },
+    {
+      "id": "write",
+      "from": "openbao",
+      "to": "kv_push",
+      "label": "write · policy write"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Identité",
+      "items": [
+        "SA eso-openbao-auth dans external-secrets",
+        "Jeton projeté court, audience openbao",
+        "issuer = host public de l'API du vcluster ESO"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Validation",
+      "items": [
+        "OpenBao auth/jwt valide la signature via JWKS",
+        "Aucun TokenReview cross-cluster",
+        "Rôles liés à iss / aud / sub"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Droits KV",
+      "items": [
+        "eso-openbao-read : secret/data/eso/* (lecture)",
+        "eso-openbao-write : secret/data/eso-push/* (écriture)",
+        "Policies et rôles distincts"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "TLS",
+      "items": [
+        "Ingress API ESO : passthrough, CA custom",
+        "OpenBao connaît cette CA (oidc_discovery_ca_pem)",
+        "Ingress OpenBao : cert valide, aucune CA côté ESO"
+      ]
+    }
+  ]
+}

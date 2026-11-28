@@ -10,3 +10,6 @@ kubeconfig
 # Documentation générée (MkDocs)
 /docs/
 /site/
+
+# Work dir Archify (artefact versionné dans openspec/.../diagrams/)
+/.archify/
