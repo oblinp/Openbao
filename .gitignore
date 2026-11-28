@@ -6,3 +6,7 @@
 *.secret
 *.kubeconfig
 kubeconfig
+
+# Documentation générée (MkDocs)
+/docs/
+/site/

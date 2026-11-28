@@ -1,0 +1,42 @@
+site_name: eso-openbao-auth
+site_description: ESO → OpenBao via identité Kubernetes (JWKS)
+site_url: https://oblinp.github.io/Openbao/
+docs_dir: docs
+site_dir: site
+
+theme:
+  name: material
+  language: fr
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/brightness-4
+        name: Thème sombre
+    - scheme: slate
+      toggle:
+        icon: material/brightness-7
+        name: Thème clair
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+nav:
+  - Accueil: index.md
+  - OpenSpec:
+      - Proposition: openspec/changes/eso-openbao-k8s-auth/proposal.md
+      - Spécification: openspec/changes/eso-openbao-k8s-auth/specs/secrets/eso-openbao-auth/spec.md
+      - Design: openspec/changes/eso-openbao-k8s-auth/design.md
+      - Tâches: openspec/changes/eso-openbao-k8s-auth/tasks.md
+  - Livrables:
+      - vCluster: vcluster/README.md
+      - ESO: eso/README.md

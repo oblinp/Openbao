@@ -30,3 +30,21 @@ openspec status --change eso-openbao-k8s-auth
 ```
 
 Le déploiement/manifestes ne sont pas encore réalisés : voir `openspec/changes/eso-openbao-k8s-auth/tasks.md`.
+
+## Documentation (MkDocs)
+
+Les artefacts OpenSpec sont publiés via MkDocs Material sur GitHub Pages :
+https://oblinp.github.io/Openbao/ (workflow `.github/workflows/docs.yml`).
+
+Le dossier `docs/` est généré (non versionné) à partir des artefacts par
+`scripts/gen_docs.py`.
+
+```bash
+pip install -r requirements-docs.txt
+python scripts/gen_docs.py
+mkdocs serve          # prévisualisation locale
+# ou
+mkdocs build          # génère site/
+```
+
+Prérequis une seule fois côté dépôt : Settings → Pages → Source = **GitHub Actions**.
