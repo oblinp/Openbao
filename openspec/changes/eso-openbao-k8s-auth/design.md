@@ -13,7 +13,8 @@
   `TokenReview` cross-cluster obligerait à maintenir un jeton reviewer longue durée avec
   `system:auth-delegator` côté B — inutile ici.
 - ESO doit couvrir deux flux : **pull** (`ExternalSecret`, lecture sous `eso/*`) et
-  **push** (`PushSecret`, écriture sous un préfixe distinct `eso-push/*`).
+  **push** (`PushSecret`, écriture sous un préfixe distinct `eso-push/*`). Les droits
+  read et write d'OpenBao sont **strictement séparés** (policy et rôle distincts).
 - Voir `proposal.md` pour la motivation et `specs/secrets/eso-openbao-auth/spec.md` pour
   les exigences. Hypothèses retenues : KV v2 sur le mount `secret`, préfixes `eso/` (pull)
   et `eso-push/` (push), CA TLS publique sur les Ingress (pas de `caBundle` côté ESO).
@@ -26,13 +27,12 @@
 - ESO s'authentifie sur OpenBao via la signature JWKS du vcluster B, sans credential
   statique inter-cluster ni `TokenReview`.
 - Réutiliser l'ingress public existant de l'API du vcluster B pour l'OIDC/JWKS.
-- Couvrir le pull (`ExternalSecret`) et le push (`PushSecret`) via un `SecretStore` unique,
-  avec des droits KV bornés (lecture pull, écriture push sur préfixe dédié).
+- Séparer strictement les droits : policy/rôle read pour le pull, policy/rôle write pour
+  le push, et un `SecretStore` par flux.
 
 **Non-Goals:**
 - Créer un nouvel Ingress ou modifier l'architecture d'exposition des API.
-- Fournir deux Stores/rôles séparés pull et push (option de durcissement documentée).
-- Fédérer d'autres consommateurs (un seul rôle, un seul SA).
+- Fédérer d'autres consommateurs (un rôle read + un rôle write, un seul SA).
 - Automatiser la rotation des clés de signature du vcluster (gérée par vcluster).
 
 ## Decisions
@@ -62,23 +62,28 @@ filtrage par chemin).
 `jwks_uri`). Variante supportée : `jwks_url` + `bound_issuer` explicites si la découverte
 n'est pas fiable.
 
-### 5. Rôle borné `iss`/`aud`/`sub` + policy pull/push least-privilege
-Le rôle n'accepte que le SA `external-secrets/eso-openbao-auth`, avec l'audience
-`openbao`. La policy `eso-openbao-kv` accorde la lecture sur `secret/data/eso/*` et
-`secret/metadata/eso/*`, et l'écriture sur le seul préfixe `secret/data/eso-push/*` et
-`secret/metadata/eso-push/*`.
+### 5. Policies et rôles read/write séparés
+Deux policies distinctes :
+- `eso-openbao-read` : read `secret/data/eso/*`, read+list `secret/metadata/eso/*`.
+- `eso-openbao-write` : create+read+update `secret/data/eso-push/*`,
+  create+read+update+list `secret/metadata/eso-push/*`.
+
+Deux rôles distincts (`eso-openbao-read`, `eso-openbao-write`) partagent le même binding
+(`iss`/`aud`/`sub` = SA ESO) mais attachent chacun leur policy. Un token read ne peut pas
+écrire ; un token write ne peut pas lire le préfixe de pull.
 
 ### 6. ESO via `provider.vault.auth.jwt.kubernetesServiceAccountToken`
 ESO demande un jeton projeté court (audience `openbao`) à l'API de son propre vcluster et
 le présente à OpenBao. Alternative écartée : `auth.kubernetes` (nécessite TokenReview) et
 `tokenSecretRef`/AppRole (credential statique).
 
-### 7. Un `SecretStore` namespaced pour les exemples pull et push
-Les exemples (`eso/`) utilisent un `SecretStore` namespaced `openbao` dans
-`external-secrets`, référencé par un `ExternalSecret` (pull `eso/app`) et un `PushSecret`
-(push `eso-push/app`). Un seul Store/role suffit ; le risque d'écriture est contenu par la
-policy (préfixe `eso-push/*` uniquement). Pour une isolation stricte, créer un second
-Store/role d'écriture et garder le premier en lecture seule.
+### 7. Deux `SecretStore` namespaced, un par flux
+Les exemples (`eso/`) utilisent deux Stores dans `external-secrets` :
+- `openbao` (role `eso-openbao-read`) pour les `ExternalSecret` ;
+- `openbao-push` (role `eso-openbao-write`) pour les `PushSecret`.
+
+Chaque Store ne dispose que des droits de son rôle ; un `PushSecret` branché sur le Store
+read échoue, et un `ExternalSecret` n'a pas accès au préfixe de push.
 
 ## Configuration de référence
 
@@ -114,34 +119,46 @@ bao write auth/jwt/config oidc_discovery_url="https://<eso-api-host>"
 #   jwks_url="https://<eso-api-host>/openid/v1/jwks" \
 #   bound_issuer="https://<eso-api-host>"
 
-bao policy write eso-openbao-kv - <<'EOT'
-# Pull (ExternalSecret) : lecture seule
-path "secret/data/eso/*"          { capabilities = ["read"] }
-path "secret/metadata/eso/*"      { capabilities = ["read", "list"] }
-# Push (PushSecret) : écriture sur un préfixe distinct
+# Policy READ (pull) — lecture seule
+bao policy write eso-openbao-read - <<'EOT'
+path "secret/data/eso/*"     { capabilities = ["read"] }
+path "secret/metadata/eso/*" { capabilities = ["read", "list"] }
+EOT
+
+# Policy WRITE (push) — écriture sur préfixe distinct
+bao policy write eso-openbao-write - <<'EOT'
 path "secret/data/eso-push/*"     { capabilities = ["create", "read", "update"] }
 path "secret/metadata/eso-push/*" { capabilities = ["create", "read", "update", "list"] }
 EOT
 
-bao write auth/jwt/role/eso-openbao \
+# Rôle READ
+bao write auth/jwt/role/eso-openbao-read \
   role_type=jwt user_claim=sub \
   bound_audiences=openbao \
   bound_issuer="https://<eso-api-host>" \
   bound_claims='{"sub":"system:serviceaccount:external-secrets:eso-openbao-auth"}' \
-  token_policies=eso-openbao-kv token_ttl=1h
+  token_policies=eso-openbao-read token_ttl=1h
+
+# Rôle WRITE
+bao write auth/jwt/role/eso-openbao-write \
+  role_type=jwt user_claim=sub \
+  bound_audiences=openbao \
+  bound_issuer="https://<eso-api-host>" \
+  bound_claims='{"sub":"system:serviceaccount:external-secrets:eso-openbao-auth"}' \
+  token_policies=eso-openbao-write token_ttl=1h
 ```
 
 ### ESO (vcluster B) — exemples
 
 Fichiers complets dans `eso/` (`secretstore-openbao.yaml`,
-`externalsecret-openbao.yaml`, `pushsecret-openbao.yaml`).
+`secretstore-openbao-push.yaml`, `externalsecret-openbao.yaml`,
+`pushsecret-openbao.yaml`).
 
 ```yaml
+# Store READ (pull)
 apiVersion: external-secrets.io/v1
 kind: SecretStore
-metadata:
-  name: openbao
-  namespace: external-secrets
+metadata: { name: openbao, namespace: external-secrets }
 spec:
   provider:
     vault:
@@ -151,11 +168,28 @@ spec:
       auth:
         jwt:
           path: jwt
-          role: eso-openbao
+          role: eso-openbao-read
           kubernetesServiceAccountToken:
-            serviceAccountRef:
-              name: eso-openbao-auth
-              namespace: external-secrets
+            serviceAccountRef: { name: eso-openbao-auth, namespace: external-secrets }
+            audiences: [openbao]
+            expirationSeconds: 600
+---
+# Store WRITE (push)
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata: { name: openbao-push, namespace: external-secrets }
+spec:
+  provider:
+    vault:
+      server: https://<openbao-host>
+      path: secret
+      version: v2
+      auth:
+        jwt:
+          path: jwt
+          role: eso-openbao-write
+          kubernetesServiceAccountToken:
+            serviceAccountRef: { name: eso-openbao-auth, namespace: external-secrets }
             audiences: [openbao]
             expirationSeconds: 600
 ```
@@ -166,7 +200,7 @@ kind: ExternalSecret
 metadata: { name: app-from-openbao, namespace: external-secrets }
 spec:
   refreshInterval: 1h
-  secretStoreRef: { kind: SecretStore, name: openbao }
+  secretStoreRef: { kind: SecretStore, name: openbao }   # Store read
   target: { name: app-from-openbao, creationPolicy: Owner }
   data:
     - { secretKey: username, remoteRef: { key: eso/app, property: username } }
@@ -180,7 +214,7 @@ metadata: { name: app-to-openbao, namespace: external-secrets }
 spec:
   refreshInterval: 1h
   secretStoreRefs:
-    - { kind: SecretStore, name: openbao }
+    - { kind: SecretStore, name: openbao-push }          # Store write
   selector: { secret: { name: app-generated } }
   data:
     - match:
@@ -220,8 +254,11 @@ vcluster B par OpenBao ; seul ESO le génère localement via `TokenRequest`.
 - **TLS de l'ingress public** : terminaison TLS avec CA publique (pas de CA à configurer
   côté OpenBao) vs passthrough (certificat vcluster auto-signé → `jwks_ca_pem` nécessaire).
   Vérifier le mode existant avant de configurer OpenBao.
-- **Droits d'écriture du PushSecret** → contenus par la policy sur `eso-push/*` ; option de
-  scinder en deux Stores/rôles (lecture / écriture) si isolation stricte requise.
+- **Deux Stores à maintenir** → un Store par flux ; risque de pointer un `ExternalSecret`
+  vers le Store write (ou l'inverse). Mitigation : nommage explicite (`openbao` read,
+  `openbao-push` write) et tests négatifs.
+- **Droits d'écriture** → confinés à la policy write sur `eso-push/*` ; le rôle read reste
+  strictement lecture.
 - **Secret source du push** → l'exemple contient une valeur factice ; ne jamais committer
   de vraie valeur, l'injecter par un autre canal.
 - **Rotation des clés de signature** → OpenBao recharge le JWKS ; documenter la fenêtre de
@@ -238,11 +275,11 @@ vcluster B par OpenBao ; seul ESO le génère localement via `TokenRequest`.
 1. Vérifier le host public existant de l'API du vcluster B et son mode TLS.
 2. Appliquer les values vcluster B (issuer aligné + SAN) si l'émetteur diffère ; vérifier
    la découverte et le JWKS via le host public.
-3. Configurer OpenBao (`auth/jwt`, config, policy `eso-openbao-kv`, rôle `eso-openbao`).
-4. Déployer les exemples `eso/` (SecretStore, ExternalSecret, PushSecret) et vérifier pull
-   et push.
-5. Rollback : supprimer les exemples, le store/role/policy ; restaurer les `extraArgs`
-   d'origine et redémarrer le control plane vcluster B.
+3. Configurer OpenBao (`auth/jwt`, config, policies et rôles read/write).
+4. Déployer les deux Stores puis les exemples `eso/` (ExternalSecret sur le Store read,
+   PushSecret sur le Store write) et vérifier pull et push.
+5. Rollback : supprimer les exemples, les deux Stores, les rôles/policies ; restaurer les
+   `extraArgs` d'origine et redémarrer le control plane vcluster B.
 
 ## Open Questions
 

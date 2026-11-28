@@ -50,34 +50,44 @@ bao write auth/jwt/config oidc_discovery_url="https://<eso-api-host>"
 #   jwks_url="https://<eso-api-host>/openid/v1/jwks" \
 #   bound_issuer="https://<eso-api-host>"
 
-bao policy write eso-openbao-kv - <<'EOT'
-# Pull (ExternalSecret) : lecture seule
-path "secret/data/eso/*"          { capabilities = ["read"] }
-path "secret/metadata/eso/*"      { capabilities = ["read", "list"] }
-# Push (PushSecret) : écriture sur un préfixe distinct
+# Policy READ (pull) — lecture seule
+bao policy write eso-openbao-read - <<'EOT'
+path "secret/data/eso/*"     { capabilities = ["read"] }
+path "secret/metadata/eso/*" { capabilities = ["read", "list"] }
+EOT
+
+# Policy WRITE (push) — écriture sur préfixe distinct
+bao policy write eso-openbao-write - <<'EOT'
 path "secret/data/eso-push/*"     { capabilities = ["create", "read", "update"] }
 path "secret/metadata/eso-push/*" { capabilities = ["create", "read", "update", "list"] }
 EOT
 
-bao write auth/jwt/role/eso-openbao \
+# Rôle READ
+bao write auth/jwt/role/eso-openbao-read \
   role_type=jwt user_claim=sub \
   bound_audiences=openbao \
   bound_issuer="https://<eso-api-host>" \
   bound_claims='{"sub":"system:serviceaccount:external-secrets:eso-openbao-auth"}' \
-  token_policies=eso-openbao-kv token_ttl=1h
+  token_policies=eso-openbao-read token_ttl=1h
+
+# Rôle WRITE
+bao write auth/jwt/role/eso-openbao-write \
+  role_type=jwt user_claim=sub \
+  bound_audiences=openbao \
+  bound_issuer="https://<eso-api-host>" \
+  bound_claims='{"sub":"system:serviceaccount:external-secrets:eso-openbao-auth"}' \
+  token_policies=eso-openbao-write token_ttl=1h
 ```
 
 ## Usage côté ESO
 
-Exemples complets dans `eso/` : `SecretStore` namespaced + `ExternalSecret` (pull) +
-`PushSecret` (push).
+Exemples complets dans `eso/` : deux `SecretStore` (read + write), `ExternalSecret` (pull)
+et `PushSecret` (push).
 
 ```yaml
 apiVersion: external-secrets.io/v1
 kind: SecretStore
-metadata:
-  name: openbao
-  namespace: external-secrets
+metadata: { name: openbao, namespace: external-secrets }
 spec:
   provider:
     vault:
@@ -87,17 +97,33 @@ spec:
       auth:
         jwt:
           path: jwt
-          role: eso-openbao
+          role: eso-openbao-read          # Store READ
           kubernetesServiceAccountToken:
-            serviceAccountRef:
-              name: eso-openbao-auth
-              namespace: external-secrets
+            serviceAccountRef: { name: eso-openbao-auth, namespace: external-secrets }
+            audiences: [openbao]
+            expirationSeconds: 600
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata: { name: openbao-push, namespace: external-secrets }
+spec:
+  provider:
+    vault:
+      server: https://<openbao-host>
+      path: secret
+      version: v2
+      auth:
+        jwt:
+          path: jwt
+          role: eso-openbao-write         # Store WRITE
+          kubernetesServiceAccountToken:
+            serviceAccountRef: { name: eso-openbao-auth, namespace: external-secrets }
             audiences: [openbao]
             expirationSeconds: 600
 ```
 
-- `ExternalSecret` : lit `secret/eso/*` (préfixe de pull).
-- `PushSecret` : écrit `secret/eso-push/*` (préfixe de push).
+- `ExternalSecret` : utilise le Store read `openbao`, lit `secret/eso/*`.
+- `PushSecret` : utilise le Store write `openbao-push`, écrit `secret/eso-push/*`.
 
 ## Notes de sécurité / exploitation
 

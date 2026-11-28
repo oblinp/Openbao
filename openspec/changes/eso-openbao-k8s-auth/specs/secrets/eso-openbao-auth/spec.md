@@ -35,52 +35,58 @@ effectuer d'appel `TokenReview` vers l'API du vcluster ESO.
 - **WHEN** un jeton dont la signature ne correspond à aucune clé JWKS est présenté
 - **THEN** OpenBao refuse l'authentification
 
-### Requirement: Rôle borné au ServiceAccount ESO
-OpenBao SHALL n'autoriser, via le rôle dédié, que les jetons dont `iss` correspond à
-l'émetteur du vcluster ESO, `aud` contient l'audience convenue, et `sub` correspond au
-ServiceAccount `external-secrets/eso-openbao-auth`.
+### Requirement: Rôles read et write bornés au ServiceAccount ESO
+OpenBao SHALL exposer deux rôles distincts, `eso-openbao-read` et `eso-openbao-write`, qui
+n'autorisent que les jetons dont `iss` correspond à l'émetteur du vcluster ESO, `aud`
+contient l'audience convenue, et `sub` correspond au ServiceAccount
+`external-secrets/eso-openbao-auth` ; chaque rôle est attaché à une policy distincte.
 
-#### Scenario: ServiceAccount attendu autorisé
-- **WHEN** le jeton a pour `sub` `system:serviceaccount:external-secrets:eso-openbao-auth`,
-  la bonne `aud` et le bon `iss`
-- **THEN** OpenBao délivre un token portant la policy `eso-openbao-kv`
+#### Scenario: Jeton du SA ESO accepté par le rôle read
+- **WHEN** le jeton a le bon `iss`, la bonne `aud` et le `sub` du SA ESO, présenté au rôle `eso-openbao-read`
+- **THEN** OpenBao délivre un token portant la policy `eso-openbao-read`
+
+#### Scenario: Jeton du SA ESO accepté par le rôle write
+- **WHEN** le même jeton est présenté au rôle `eso-openbao-write`
+- **THEN** OpenBao délivre un token portant la policy `eso-openbao-write`
 
 #### Scenario: ServiceAccount hors périmètre refusé
-- **WHEN** le jeton a un `sub`, une `aud` ou un `iss` différents des valeurs liées au rôle
+- **WHEN** le jeton a un `sub`, une `aud` ou un `iss` différents des valeurs liées aux rôles
 - **THEN** OpenBao refuse l'authentification
 
-### Requirement: Accès KV pull/push au moindre privilège
-La policy associée au rôle SHALL accorder la lecture seule sur un préfixe de pull, et
-l'écriture (`create`, `read`, `update`) uniquement sur un préfixe de push distinct, sans
-aucun autre accès sur le mount KV v2.
+### Requirement: Policies read et write distinctes
+La policy `eso-openbao-read` SHALL n'accorder que la lecture du préfixe de pull, et la
+policy `eso-openbao-write` SHALL n'accorder l'écriture que sur un préfixe de push distinct ;
+aucune des deux ne SHALL accorder les droits de l'autre.
 
-#### Scenario: Lecture du préfixe de pull autorisée
-- **WHEN** le token OpenBao lit un secret sous le préfixe de pull (p. ex. `secret/data/eso/*`)
+#### Scenario: Policy read limitée à la lecture du pull
+- **WHEN** le token issu du rôle read lit un secret sous `secret/data/eso/*`
 - **THEN** la lecture réussit
+- **AND** une écriture sur `secret/data/eso/*` ou `secret/data/eso-push/*` est refusée
 
-#### Scenario: Écriture du préfixe de push autorisée
-- **WHEN** le token OpenBao écrit un secret sous le préfixe de push (p. ex. `secret/data/eso-push/*`)
+#### Scenario: Policy write limitée à l'écriture du push
+- **WHEN** le token issu du rôle write écrit sous `secret/data/eso-push/*`
 - **THEN** l'écriture réussit
+- **AND** une lecture sous `secret/data/eso/*` (pull) est refusée
 
 #### Scenario: Écriture hors préfixe de push refusée
-- **WHEN** le token tente une écriture sous le préfixe de pull ou tout autre chemin
+- **WHEN** le token issu du rôle write tente une écriture hors de `secret/data/eso-push/*`
 - **THEN** OpenBao refuse l'opération en `permission denied`
 
-### Requirement: Pull et push via le SecretStore OpenBao
-ESO SHALL utiliser un `SecretStore` ciblant OpenBao pour deux flux : un `ExternalSecret`
-qui matérialise dans Kubernetes un secret lu sous le préfixe de pull, et un `PushSecret`
-qui écrit un Secret Kubernetes vers le préfixe de push.
+### Requirement: Deux SecretStore distincts pour pull et push
+ESO SHALL utiliser un `SecretStore` read (rôle `eso-openbao-read`) pour les
+`ExternalSecret` et un `SecretStore` write distinct (rôle `eso-openbao-write`) pour les
+`PushSecret` ; aucun des deux Stores ne SHALL disposer des droits de l'autre.
 
-#### Scenario: ExternalSecret synchronise un secret de pull
-- **WHEN** un `ExternalSecret` référence le `SecretStore` OpenBao et un chemin du préfixe de pull
+#### Scenario: ExternalSecret via le Store read
+- **WHEN** un `ExternalSecret` référence le Store read et un chemin du préfixe de pull
 - **THEN** ESO crée/met à jour le Secret Kubernetes cible avec les données lues
 
-#### Scenario: PushSecret pousse vers le préfixe de push
-- **WHEN** un `PushSecret` référence le `SecretStore` OpenBao et une clé source
+#### Scenario: PushSecret via le Store write
+- **WHEN** un `PushSecret` référence le Store write et une clé source
 - **THEN** ESO écrit cette valeur dans OpenBao sous le préfixe de push
 
-#### Scenario: Push hors préfixe autorisé échoue
-- **WHEN** un `PushSecret` cible un chemin hors du préfixe de push autorisé
+#### Scenario: Store read utilisé pour un push refusé
+- **WHEN** un `PushSecret` référence le Store read
 - **THEN** l'écriture est refusée par OpenBao et ESO signale l'échec de synchronisation
 
 ### Requirement: ESO authentifié sans credential statique
@@ -89,7 +95,7 @@ propre vcluster et l'utiliser pour s'authentifier sur OpenBao, sans stocker de t
 d'identifiant applicatif longue durée.
 
 #### Scenario: Jeton court projeté
-- **WHEN** le `SecretStore` ESO s'authentifie sur OpenBao
+- **WHEN** un `SecretStore` ESO s'authentifie sur OpenBao
 - **THEN** ESO utilise un jeton projeté avec l'audience convenue et une durée de vie bornée
 
 ### Requirement: Exposition via l'ingress public existant de l'API

@@ -1,22 +1,23 @@
 # Exemples ESO → OpenBao
 
 Manifestes d'exemple à appliquer dans le **vcluster ESO** (namespace `external-secrets`).
-Ils utilisent un `SecretStore` namespaced `openbao` authentifié par le SA
-`eso-openbao-auth` (JWT/OIDC, audience `openbao`).
+La lecture et l'écriture sont **séparées** : un `SecretStore` read et un `SecretStore`
+write, chacun avec un rôle OpenBao distinct et une policy distincte.
 
 ## Fichiers
 
 | Fichier | Rôle |
 | --- | --- |
-| `secretstore-openbao.yaml` | `SecretStore` ciblant OpenBao (provider vault, `auth.jwt`) |
-| `externalsecret-openbao.yaml` | `ExternalSecret` : pull `secret/eso/app` → Secret K8s |
-| `pushsecret-openbao.yaml` | `PushSecret` : push Secret K8s → `secret/eso-push/app` |
+| `secretstore-openbao.yaml` | `SecretStore` **read** `openbao` (rôle `eso-openbao-read`) |
+| `secretstore-openbao-push.yaml` | `SecretStore` **write** `openbao-push` (rôle `eso-openbao-write`) |
+| `externalsecret-openbao.yaml` | `ExternalSecret` : pull `secret/eso/app` via `openbao` |
+| `pushsecret-openbao.yaml` | `PushSecret` : push Secret K8s → `secret/eso-push/app` via `openbao-push` |
 
 ## Prérequis
 
 - `vcluster/eso-values.yaml` appliqué (émetteur OIDC/JWKS aligné).
-- OpenBao configuré : `auth/jwt`, policy `eso-openbao-kv`, rôle `eso-openbao`
-  (voir `vcluster/README.md`).
+- OpenBao configuré : `auth/jwt`, policies `eso-openbao-read` et `eso-openbao-write`,
+  rôles `eso-openbao-read` et `eso-openbao-write` (voir `vcluster/README.md`).
 - Dans OpenBao, le secret de pull `eso/app` doit exister :
   `bao kv put secret/eso/app username=demo password=s3cr3t`.
 - Le chart ESO doit pouvoir créer des jetons pour `eso-openbao-auth`
@@ -26,6 +27,7 @@ Ils utilisent un `SecretStore` namespaced `openbao` authentifié par le SA
 
 ```bash
 kubectl --kubeconfig <B> apply -f eso/secretstore-openbao.yaml
+kubectl --kubeconfig <B> apply -f eso/secretstore-openbao-push.yaml
 kubectl --kubeconfig <B> apply -f eso/externalsecret-openbao.yaml
 kubectl --kubeconfig <B> apply -f eso/pushsecret-openbao.yaml
 
@@ -39,11 +41,12 @@ kubectl --kubeconfig <B> -n external-secrets get secret app-from-openbao
 bao kv get secret/eso-push/app
 ```
 
-## Périmètre d'accès (policy `eso-openbao-kv`)
+## Périmètre d'accès (policies séparées)
 
-- Pull (lecture) : `secret/data/eso/*` (read), `secret/metadata/eso/*` (read, list).
-- Push (écriture) : `secret/data/eso-push/*` (create, read, update),
-  `secret/metadata/eso-push/*` (create, read, update, list).
+- `eso-openbao-read` (pull) : read `secret/data/eso/*`, read+list `secret/metadata/eso/*`.
+  Aucun droit d'écriture.
+- `eso-openbao-write` (push) : create+read+update `secret/data/eso-push/*`,
+  create+read+update+list `secret/metadata/eso-push/*`. Aucun accès au préfixe de pull.
 
-Pour une isolation stricte pull/push, créer un second `SecretStore`/rôle limité à
-l'écriture et restreindre le rôle de pull à la lecture seule.
+Chaque `SecretStore` référence un rôle distinct : le Store read ne peut pas écrire, le
+Store write ne peut pas lire le préfixe de pull.
