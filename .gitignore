@@ -1,0 +1,8 @@
+# OS / éditeurs
+.DS_Store
+*.swp
+
+# Secrets / artefacts locaux
+*.secret
+*.kubeconfig
+kubeconfig

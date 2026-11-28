@@ -1,0 +1,30 @@
+# vCluster ESO (B) — v0.35
+# Patch à fusionner avec les values existantes du vcluster (ne PAS écraser l'exposition
+# de l'API : les deux clusters exposent déjà leur API k8s via un ingress public).
+#
+# Objectif : aligner l'émetteur OIDC (claim "iss") sur le host public existant de l'API,
+# pour qu'OpenBao puisse valider les jetons via le JWKS déjà servi par cet ingress.
+#
+# Placeholders :
+#   <eso-api-host>  -> host public réel de l'API du vcluster ESO
+#                      (ex. eso.k8s.example.net), sans https://
+#   distro k3s ?    -> si le vcluster n'utilise pas la distro k8s (défaut v0.35),
+#                      l'emplacement des extraArgs diffère : adapter.
+
+controlPlane:
+  distro:
+    k8s:
+      apiServer:
+        extraArgs:
+          # doit correspondre exactement au host public existant (iss + découverte)
+          - --service-account-issuer=https://<eso-api-host>
+          # autorise l'audience demandée par ESO pour ses jetons projetés
+          - --api-audiences=https://<eso-api-host>,openbao
+  proxy:
+    # SAN du certificat interne du proxy vcluster, requis si l'ingress public fait du
+    # passthrough TLS (sinon le client ne peut pas valider le certificat backend).
+    extraSANs:
+      - <eso-api-host>
+
+# Aucun bloc controlPlane.ingress / service ici : l'ingress public existant est conservé
+# tel quel. On ne fait que garantir que la découverte et le JWKS y sont accessibles.

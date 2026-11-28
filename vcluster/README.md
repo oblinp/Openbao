@@ -1,0 +1,102 @@
+# Identité Kubernetes d'ESO via JWKS
+
+Ce document décrit l'endpoint OIDC/JWKS servi par l'**API k8s publique existante** du
+vcluster ESO (v0.35) et son usage pour permettre à OpenBao de valider l'identité
+Kubernetes d'ESO **sans `TokenReview`**.
+
+Les deux clusters (OpenBao et ESO) exposent déjà leur API k8s via un ingress public : on
+réutilise celui du vcluster ESO, sans créer de nouvel Ingress.
+
+## URL publiées par l'API publique du vcluster ESO
+
+| Élément | Valeur |
+| --- | --- |
+| Issuer (`iss`) | `https://<eso-api-host>` |
+| Découverte OIDC | `https://<eso-api-host>/.well-known/openid-configuration` |
+| JWKS | `https://<eso-api-host>/openid/v1/jwks` |
+| Audience (`aud`) | `openbao` |
+| Sujet (`sub`) | `system:serviceaccount:external-secrets:eso-openbao-auth` |
+
+Le `iss` des jetons correspond au host public fixé par `--service-account-issuer` (aligné
+sur l'ingress existant). Le `jwks_uri` du document de découverte doit pointer vers
+`.../openid/v1/jwks`.
+
+## Vérifications
+
+```bash
+# Découverte : issuer + jwks_uri (via l'ingress public existant)
+curl -s https://<eso-api-host>/.well-known/openid-configuration | jq '{issuer, jwks_uri}'
+
+# Clés publiques disponibles
+curl -s https://<eso-api-host>/openid/v1/jwks | jq '.keys[].kid'
+
+# Jeton de test et vérification des claims
+TOKEN=$(kubectl --kubeconfig <B> -n external-secrets create token eso-openbao-auth --audience=openbao --duration=10m)
+echo "$TOKEN" | cut -d. -f2 | base64 -d 2>/dev/null | jq '{iss,aud,sub}'
+```
+
+Attendu : `iss` = host public, `aud` contient `openbao`, `sub` = SA ESO.
+
+## Usage côté OpenBao
+
+```bash
+bao auth enable jwt
+
+# Option A : découverte OIDC (récupère jwks_uri automatiquement)
+bao write auth/jwt/config oidc_discovery_url="https://<eso-api-host>"
+
+# Option B : sans découverte
+# bao write auth/jwt/config \
+#   jwks_url="https://<eso-api-host>/openid/v1/jwks" \
+#   bound_issuer="https://<eso-api-host>"
+
+bao policy write eso-openbao-read - <<'EOT'
+path "secret/data/eso/*"     { capabilities = ["read"] }
+path "secret/metadata/eso/*" { capabilities = ["read", "list"] }
+EOT
+
+bao write auth/jwt/role/eso-openbao \
+  role_type=jwt user_claim=sub \
+  bound_audiences=openbao \
+  bound_issuer="https://<eso-api-host>" \
+  bound_claims='{"sub":"system:serviceaccount:external-secrets:eso-openbao-auth"}' \
+  token_policies=eso-openbao-read token_ttl=1h
+```
+
+## Usage côté ESO
+
+```yaml
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: openbao
+spec:
+  provider:
+    vault:
+      server: https://openbao.example.net
+      path: secret
+      version: v2
+      auth:
+        jwt:
+          path: jwt
+          role: eso-openbao
+          kubernetesServiceAccountToken:
+            serviceAccountRef:
+              name: eso-openbao-auth
+              namespace: external-secrets
+            audiences: [openbao]
+            expirationSeconds: 600
+```
+
+## Notes de sécurité / exploitation
+
+- OpenBao ne contacte jamais l'API du vcluster B : il récupère uniquement le JWKS public
+  et vérifie la signature. Seul ESO génère son jeton via `TokenRequest`, dans son cluster.
+- L'ingress public expose toute l'API : s'assurer que l'authentification native reste
+  active (pas d'`--anonymous-auth=true`) et que seuls découverte/JWKS sont anonymes.
+- Si l'ingress public est en **passthrough TLS**, le certificat présenté est celui du proxy
+  vcluster (auto-signé) : ajouter `<eso-api-host>` aux `proxy.extraSANs` et fournir
+  `jwks_ca_pem` à OpenBao. Si l'ingress termine le TLS avec une CA publique, rien à
+  configurer côté OpenBao.
+- La rotation des clés de signature du vcluster est prise en compte au rechargement du
+  JWKS par OpenBao ; prévoir une fenêtre de grâce et vérifier après upgrade.
