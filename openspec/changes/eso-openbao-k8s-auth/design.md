@@ -15,14 +15,13 @@
 - ESO doit couvrir deux flux : **pull** (`ExternalSecret`, lecture sous `eso/*`) et
   **push** (`PushSecret`, écriture sous un préfixe distinct `eso-push/*`). Les droits
   read et write d'OpenBao sont **strictement séparés** (policy et rôle distincts).
-- **Les ingress des deux vclusters sont en TLS passthrough.** L'ingress ne termine pas TLS :
-  il transmet la connexion au proxy vcluster / à OpenBao, et le certificat présenté est
-  celui du backend (CA interne). Il faut donc distribuer les CA : CA du proxy du vcluster
-  ESO vers OpenBao, et CA d'OpenBao vers ESO. Le passthrough ne permet ni filtrage par
-  chemin ni terminaison TLS à l'ingress.
+- **Les API k8s utilisent une CA custom** (ingress des vclusters en TLS passthrough) : le
+  certificat présenté par le vcluster ESO est signé par cette CA custom, qu'OpenBao doit
+  connaître pour valider le JWKS. **OpenBao est exposé sur une ingress dédiée avec un
+  certificat valide** (CA publique) : aucune CA custom n'est nécessaire côté ESO.
 - Voir `proposal.md` pour la motivation et `specs/secrets/eso-openbao-auth/spec.md` pour
   les exigences. Hypothèses retenues : KV v2 sur le mount `secret`, préfixes `eso/` (pull)
-  et `eso-push/` (push), CA internes (passthrough). Hosts placeholders : `<eso-api-host>`
+  et `eso-push/` (push), CA custom pour l'API k8s (OpenBao en CA publique). Hosts placeholders : `<eso-api-host>`
   (API publique du vcluster ESO, p. ex. `eso.k8s.example.net`) et `<openbao-host>`
   (OpenBao, p. ex. `openbao.example.net`).
 
@@ -34,7 +33,7 @@
 - Réutiliser l'ingress public existant de l'API du vcluster B pour l'OIDC/JWKS.
 - Séparer strictement les droits : policy/rôle read pour le pull, policy/rôle write pour
   le push, et un `SecretStore` par flux.
-- Établir la confiance TLS avec les CA internes des deux côtés (ingress passthrough).
+- Faire confiance à la CA custom de l'API k8s côté OpenBao (côté ESO, OpenBao a un certificat valide).
 
 **Non-Goals:**
 - Créer un nouvel Ingress ou modifier l'architecture d'exposition des API.
@@ -93,14 +92,13 @@ Les exemples (`eso/`) utilisent deux Stores dans `external-secrets` :
 Chaque Store ne dispose que des droits de son rôle ; un `PushSecret` branché sur le Store
 read échoue, et un `ExternalSecret` n'a pas accès au préfixe de push.
 
-### 8. Distribuer les CA internes (passthrough)
-- **OpenBao → vcluster ESO** : OpenBao fait confiance à la CA qui signe le certificat du
-  proxy du vcluster B, via `oidc_discovery_ca_pem` (ou `jwks_ca_pem` en variante). La CA
-  s'extrait de la chaîne présentée sur `<eso-api-host>` (ou du secret de certs du vcluster).
-- **ESO → OpenBao** : chaque `SecretStore` référence la CA d'OpenBao via `caProvider`
-  (ConfigMap `openbao-ca`, clé `ca.crt`).
-Alternative écartée : `tlsSkipVerify`/insecure (désactive la vérification) ou CA publique
-(impossible en passthrough puisque l'ingress ne termine pas TLS).
+### 8. Confiance TLS : CA custom de l'API k8s côté OpenBao uniquement
+- **OpenBao → vcluster ESO** : OpenBao fait confiance à la CA custom qui signe le
+  certificat du proxy du vcluster B, via `oidc_discovery_ca_pem` (ou `jwks_ca_pem` en
+  variante). La CA s'extrait de la chaîne présentée sur `<eso-api-host>`.
+- **ESO → OpenBao** : OpenBao est exposé sur une ingress dédiée avec un certificat valide
+  (CA publique) ; aucun `caProvider`/`caBundle` n'est nécessaire.
+Alternative écartée : `tlsSkipVerify`/insecure (désactive la vérification).
 
 ## Configuration de référence
 
@@ -186,10 +184,6 @@ spec:
       server: https://<openbao-host>
       path: secret
       version: v2
-      caProvider:
-        type: ConfigMap
-        name: openbao-ca
-        key: ca.crt
       auth:
         jwt:
           path: jwt
@@ -209,10 +203,6 @@ spec:
       server: https://<openbao-host>
       path: secret
       version: v2
-      caProvider:
-        type: ConfigMap
-        name: openbao-ca
-        key: ca.crt
       auth:
         jwt:
           path: jwt
@@ -280,9 +270,9 @@ vcluster B par OpenBao ; seul ESO le génère localement via `TokenRequest`.
 - **Drapeau `--service-account-issuer` en doublon** (vcluster a peut-être un défaut) →
   vérifier la découverte après déploiement ; si doublon, basculer sur
   `controlPlane.endpoint` ou consolider l'extraArg.
-- **TLS passthrough / CA internes** : le certificat présenté est celui du backend (CA
-  interne). Sans `oidc_discovery_ca_pem`/`jwks_ca_pem` côté OpenBao ou `caProvider` côté
-  ESO, les connexions TLS échouent. Prévoir la distribution et le renouvellement des CA.
+- **CA custom de l'API k8s** : sans `oidc_discovery_ca_pem`/`jwks_ca_pem` côté OpenBao, la
+  validation TLS du JWKS échoue. Prévoir la distribution et le renouvellement de cette CA.
+  Côté ESO, OpenBao a un certificat valide (aucune CA custom requise).
 - **Deux Stores à maintenir** → un Store par flux ; risque de pointer un `ExternalSecret`
   vers le Store write (ou l'inverse). Mitigation : nommage explicite (`openbao` read,
   `openbao-push` write) et tests négatifs.
@@ -301,14 +291,15 @@ vcluster B par OpenBao ; seul ESO le génère localement via `TokenRequest`.
 
 ## Migration Plan
 
-1. Vérifier le host public existant de l'API du vcluster B (passthrough) et extraire la CA
-   du proxy vcluster ; extraire la CA qui signe le certificat HTTPS d'OpenBao.
+1. Vérifier le host public existant de l'API du vcluster B et extraire la CA custom du
+   proxy vcluster (fournie à OpenBao). Vérifier que le certificat d'OpenBao est valide
+   (CA publique).
 2. Appliquer les values vcluster B (issuer aligné + SAN) si l'émetteur diffère ; vérifier
-   la découverte et le JWKS via le host public (avec la CA du vcluster).
+   la découverte et le JWKS via le host public (avec la CA custom du vcluster).
 3. Configurer OpenBao (`auth/jwt` avec `oidc_discovery_ca_pem`/`jwks_ca_pem`, policies et
    rôles read/write).
-4. Déployer le ConfigMap `openbao-ca`, les deux Stores puis les exemples `eso/`
-   (ExternalSecret sur le Store read, PushSecret sur le Store write) et vérifier pull/push.
+4. Déployer les deux Stores puis les exemples `eso/` (ExternalSecret sur le Store read,
+   PushSecret sur le Store write) et vérifier pull/push.
 5. Rollback : supprimer les exemples, les deux Stores, les rôles/policies ; restaurer les
    `extraArgs` d'origine et redémarrer le control plane vcluster B.
 
@@ -318,6 +309,5 @@ vcluster B par OpenBao ; seul ESO le génère localement via `TokenRequest`.
   applicatif dédié.
 - Version du CRD `PushSecret` installée (`v1alpha1` retenu dans l'exemple).
 - Nom réel du mount KV et des préfixes (hypothèse `secret/` + `eso/` / `eso-push/`).
-- Provenance et rotation des CA internes (secret de certs vcluster / cert-manager OpenBao)
-  et fenêtre de renouvellement à documenter.
+- Provenance et rotation de la CA custom du vcluster ESO et fenêtre de renouvellement.
 - Hosts réels (`<eso-api-host>`, `<openbao-host>`).
