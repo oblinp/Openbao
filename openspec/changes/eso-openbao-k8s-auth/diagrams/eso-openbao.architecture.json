@@ -22,21 +22,21 @@
       "id": "sa",
       "type": "security",
       "label": "SA eso-openbao-auth",
-      "sublabel": "external-secrets · jeton court",
+      "sublabel": "eso-read · eso-write",
       "tag": "aud=openbao"
     },
     {
       "id": "store_read",
       "type": "backend",
       "label": "SecretStore openbao",
-      "sublabel": "pull",
+      "sublabel": "ns eso-read · pull",
       "tag": "rôle eso-openbao-read"
     },
     {
       "id": "store_write",
       "type": "backend",
       "label": "SecretStore openbao-push",
-      "sublabel": "push",
+      "sublabel": "ns eso-write · push",
       "tag": "rôle eso-openbao-write"
     },
     {
@@ -180,7 +180,7 @@
       "dot": "cyan",
       "title": "Identité",
       "items": [
-        "SA eso-openbao-auth dans external-secrets",
+        "Un SA eso-openbao-auth par namespace (eso-read / eso-write)",
         "Jeton projeté court, audience openbao",
         "issuer = host public de l'API du vcluster ESO"
       ]
@@ -191,16 +191,16 @@
       "items": [
         "OpenBao auth/jwt valide la signature via JWKS",
         "Aucun TokenReview cross-cluster",
-        "Rôles liés à iss / aud / sub"
+        "Rôles liés à iss / aud / sub (sub par namespace)"
       ]
     },
     {
       "dot": "rose",
       "title": "Droits KV",
       "items": [
-        "eso-openbao-read : secret/data/eso/* (lecture)",
-        "eso-openbao-write : secret/data/eso-push/* (écriture)",
-        "Policies et rôles distincts"
+        "eso-openbao-read (ns eso-read) : secret/data/eso/* (lecture)",
+        "eso-openbao-write (ns eso-write) : secret/data/eso-push/* (écriture)",
+        "Policies, rôles et namespaces distincts"
       ]
     },
     {

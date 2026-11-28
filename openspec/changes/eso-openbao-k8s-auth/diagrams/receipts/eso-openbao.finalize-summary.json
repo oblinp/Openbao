@@ -7,13 +7,13 @@
   "quality": "showcase",
   "specification": {
     "path": "/home/pierre/eso-openbao-auth/openspec/changes/eso-openbao-k8s-auth/diagrams/eso-openbao.architecture.json",
-    "sha256": "3793a53ca96aef224d505d5528612bf96510dda6a92ca5e6df14b6afd3504975",
-    "bytes": 4757
+    "sha256": "ed6243dcf08ad545c0a8beb67a43ffa4380a002259a3cde8591e74e4925578d8",
+    "bytes": 4857
   },
   "artifact": {
     "path": "/home/pierre/eso-openbao-auth/openspec/changes/eso-openbao-k8s-auth/diagrams/eso-openbao.html",
-    "sha256": "dc606135c0dd37ca83824eb2585778cf12c07ea315ec728d0903d700aaf87bc7",
-    "bytes": 951118
+    "sha256": "20914333f0303cf264d17451e976c5c036fce3c7613e033f5c1d195524232966",
+    "bytes": 951285
   },
   "gates": {
     "validate": "pass",
@@ -69,7 +69,7 @@
     "noticeText": null
   },
   "visualReview": "not-requested",
-  "durationMs": 21702,
+  "durationMs": 21882,
   "browserCheck": {
     "requested": true,
     "ran": true

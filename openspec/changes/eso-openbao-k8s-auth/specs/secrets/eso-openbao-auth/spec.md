@@ -53,19 +53,24 @@ custom.
 - **WHEN** un `SecretStore` ESO se connecte à OpenBao (ingress dédiée, certificat valide)
 - **THEN** la connexion TLS réussit sans `caProvider` ni `caBundle` supplémentaire
 
-### Requirement: Rôles read et write bornés au ServiceAccount ESO
-OpenBao SHALL exposer deux rôles distincts, `eso-openbao-read` et `eso-openbao-write`, qui
-n'autorisent que les jetons dont `iss` correspond à l'émetteur du vcluster ESO, `aud`
-contient l'audience convenue, et `sub` correspond au ServiceAccount
-`external-secrets/eso-openbao-auth` ; chaque rôle est attaché à une policy distincte.
+### Requirement: Rôles read et write bornés aux ServiceAccounts ESO
+OpenBao SHALL exposer deux rôles distincts : `eso-openbao-read`, lié au SA
+`eso-openbao-auth` du namespace `eso-read`, et `eso-openbao-write`, lié au SA
+`eso-openbao-auth` du namespace `eso-write`. Chaque rôle n'autorise que les jetons dont
+`iss` correspond à l'émetteur du vcluster ESO, `aud` contient l'audience convenue, et
+`sub` correspond au SA de son namespace ; chaque rôle est attaché à une policy distincte.
 
-#### Scenario: Jeton du SA ESO accepté par le rôle read
-- **WHEN** le jeton a le bon `iss`, la bonne `aud` et le `sub` du SA ESO, présenté au rôle `eso-openbao-read`
+#### Scenario: Jeton du SA de eso-read accepté par le rôle read
+- **WHEN** le jeton a le bon `iss`, la bonne `aud` et `sub = system:serviceaccount:eso-read:eso-openbao-auth`, présenté au rôle `eso-openbao-read`
 - **THEN** OpenBao délivre un token portant la policy `eso-openbao-read`
 
-#### Scenario: Jeton du SA ESO accepté par le rôle write
-- **WHEN** le même jeton est présenté au rôle `eso-openbao-write`
+#### Scenario: Jeton du SA de eso-write accepté par le rôle write
+- **WHEN** le jeton a le bon `iss`, la bonne `aud` et `sub = system:serviceaccount:eso-write:eso-openbao-auth`, présenté au rôle `eso-openbao-write`
 - **THEN** OpenBao délivre un token portant la policy `eso-openbao-write`
+
+#### Scenario: Jeton croisé entre namespaces refusé
+- **WHEN** le jeton de `eso-read` est présenté au rôle `eso-openbao-write`, ou l'inverse
+- **THEN** OpenBao refuse l'authentification
 
 #### Scenario: ServiceAccount hors périmètre refusé
 - **WHEN** le jeton a un `sub`, une `aud` ou un `iss` différents des valeurs liées aux rôles
@@ -90,17 +95,19 @@ aucune des deux ne SHALL accorder les droits de l'autre.
 - **WHEN** le token issu du rôle write tente une écriture hors de `secret/data/eso-push/*`
 - **THEN** OpenBao refuse l'opération en `permission denied`
 
-### Requirement: Deux SecretStore distincts pour pull et push
-ESO SHALL utiliser un `SecretStore` read (rôle `eso-openbao-read`) pour les
-`ExternalSecret` et un `SecretStore` write distinct (rôle `eso-openbao-write`) pour les
-`PushSecret` ; aucun des deux Stores ne SHALL disposer des droits de l'autre.
+### Requirement: Deux SecretStore dans deux namespaces
+ESO SHALL utiliser un `SecretStore` read dans le namespace `eso-read` (rôle
+`eso-openbao-read`, SA local `eso-openbao-auth`) pour les `ExternalSecret`, et un
+`SecretStore` write distinct dans le namespace `eso-write` (rôle `eso-openbao-write`, SA
+local) pour les `PushSecret` ; aucun des deux Stores ne SHALL disposer des droits de
+l'autre.
 
-#### Scenario: ExternalSecret via le Store read
-- **WHEN** un `ExternalSecret` référence le Store read et un chemin du préfixe de pull
+#### Scenario: ExternalSecret dans eso-read
+- **WHEN** un `ExternalSecret` du namespace `eso-read` référence le Store read et un chemin du préfixe de pull
 - **THEN** ESO crée/met à jour le Secret Kubernetes cible avec les données lues
 
-#### Scenario: PushSecret via le Store write
-- **WHEN** un `PushSecret` référence le Store write et une clé source
+#### Scenario: PushSecret dans eso-write
+- **WHEN** un `PushSecret` du namespace `eso-write` référence le Store write et une clé source
 - **THEN** ESO écrit cette valeur dans OpenBao sous le préfixe de push
 
 #### Scenario: Store read utilisé pour un push refusé

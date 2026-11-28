@@ -17,9 +17,9 @@ partagent pas leur API server.
 - Activer l'auth **JWT/OIDC** d'OpenBao et créer **deux rôles distincts** bornés à l'`iss`,
   à l'`aud` et au `sub` du ServiceAccount ESO : un rôle read (policy lecture du pull) et un
   rôle write (policy écriture du push, préfixe distinct).
-- Fournir **deux `SecretStore`** ESO (provider vault, `auth.jwt` +
-  `kubernetesServiceAccountToken`) : `openbao` (read) pour le pull et `openbao-push` (write)
-  pour le push, avec un `ExternalSecret` et un `PushSecret` d'exemple.
+- Fournir **deux `SecretStore`** ESO dans **deux namespaces** (`eso-read` et `eso-write`),
+  chacun avec son SA `eso-openbao-auth` local : `openbao` (read) pour le pull et
+  `openbao-push` (write) pour le push, avec un `ExternalSecret` et un `PushSecret` d'exemple.
 - **Pas** de `TokenReview` cross-cluster, **pas** de `system:auth-delegator`, **pas** de
   jeton reviewer longue durée.
 - Faire confiance à la CA custom du proxy du vcluster ESO côté OpenBao
@@ -45,9 +45,10 @@ partagent pas leur API server.
 - **OpenBao** : méthode `auth/jwt` (config discovery ou `jwks_url`) ; policy
   `eso-openbao-read` + rôle `eso-openbao-read` (lecture `eso/*`) ; policy
   `eso-openbao-write` + rôle `eso-openbao-write` (écriture `eso-push/*`).
-- **ESO** : `SecretStore` read `openbao` + `SecretStore` write `openbao-push` (provider
-  vault, `auth.jwt`), `ExternalSecret` + `PushSecret` d'exemple, ServiceAccount
-  `external-secrets/eso-openbao-auth`.
+- **ESO** : namespaces `eso-read` et `eso-write`, chacun avec un SA `eso-openbao-auth` et
+  un `SecretStore` (read `openbao` / write `openbao-push`), `ExternalSecret` (ns
+  `eso-read`) + `PushSecret` (ns `eso-write`) d'exemple ; rôles OpenBao liés au `sub` de
+  chaque namespace.
 - **Réseau / TLS** : egress OpenBao → host public de l'API du vcluster ESO (CA custom) ;
   egress ESO → OpenBao (ingress dédiée, certificat valide / CA publique).
 - **Sécurité** : les deux API k8s sont déjà publiques ; on s'appuie sur l'authentification

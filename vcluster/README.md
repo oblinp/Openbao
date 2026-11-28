@@ -15,7 +15,8 @@ réutilise celui du vcluster ESO, sans créer de nouvel Ingress.
 | Découverte OIDC | `https://<eso-api-host>/.well-known/openid-configuration` |
 | JWKS | `https://<eso-api-host>/openid/v1/jwks` |
 | Audience (`aud`) | `openbao` |
-| Sujet (`sub`) | `system:serviceaccount:external-secrets:eso-openbao-auth` |
+| Sujet read (`sub`) | `system:serviceaccount:eso-read:eso-openbao-auth` |
+| Sujet write (`sub`) | `system:serviceaccount:eso-write:eso-openbao-auth` |
 
 Le `iss` des jetons correspond au host public fixé par `--service-account-issuer` (aligné
 sur l'ingress existant). Le `jwks_uri` du document de découverte doit pointer vers
@@ -30,12 +31,15 @@ curl -s https://<eso-api-host>/.well-known/openid-configuration | jq '{issuer, j
 # Clés publiques disponibles
 curl -s https://<eso-api-host>/openid/v1/jwks | jq '.keys[].kid'
 
-# Jeton de test et vérification des claims
-TOKEN=$(kubectl --kubeconfig <B> -n external-secrets create token eso-openbao-auth --audience=openbao --duration=10m)
-echo "$TOKEN" | cut -d. -f2 | base64 -d 2>/dev/null | jq '{iss,aud,sub}'
+# Jetons de test (un par namespace) et vérification des claims
+for ns in eso-read eso-write; do
+  T=$(kubectl --kubeconfig <B> -n "$ns" create token eso-openbao-auth --audience=openbao --duration=10m)
+  echo "$T" | cut -d. -f2 | base64 -d 2>/dev/null | jq --arg ns "$ns" '{ns:$ns,iss,aud,sub}'
+done
 ```
 
-Attendu : `iss` = host public, `aud` contient `openbao`, `sub` = SA ESO.
+Attendu : `iss` = host public, `aud` contient `openbao`, `sub` =
+`system:serviceaccount:<ns>:eso-openbao-auth`.
 
 ## Usage côté OpenBao
 
@@ -66,32 +70,33 @@ path "secret/data/eso-push/*"     { capabilities = ["create", "read", "update"] 
 path "secret/metadata/eso-push/*" { capabilities = ["create", "read", "update", "list"] }
 EOT
 
-# Rôle READ
+# Rôle READ (SA du namespace eso-read)
 bao write auth/jwt/role/eso-openbao-read \
   role_type=jwt user_claim=sub \
   bound_audiences=openbao \
   bound_issuer="https://<eso-api-host>" \
-  bound_claims='{"sub":"system:serviceaccount:external-secrets:eso-openbao-auth"}' \
+  bound_claims='{"sub":"system:serviceaccount:eso-read:eso-openbao-auth"}' \
   token_policies=eso-openbao-read token_ttl=1h
 
-# Rôle WRITE
+# Rôle WRITE (SA du namespace eso-write)
 bao write auth/jwt/role/eso-openbao-write \
   role_type=jwt user_claim=sub \
   bound_audiences=openbao \
   bound_issuer="https://<eso-api-host>" \
-  bound_claims='{"sub":"system:serviceaccount:external-secrets:eso-openbao-auth"}' \
+  bound_claims='{"sub":"system:serviceaccount:eso-write:eso-openbao-auth"}' \
   token_policies=eso-openbao-write token_ttl=1h
 ```
 
-## Usage côté ESO
+## Usage côté ESO (deux namespaces)
 
-Exemples complets dans `eso/` : deux `SecretStore` (read + write), `ExternalSecret` (pull)
-et `PushSecret` (push).
+Exemples complets dans `eso/read/` (pull) et `eso/write/` (push) : chaque namespace a son
+SA `eso-openbao-auth` et son `SecretStore`.
 
 ```yaml
+# eso-read — Store READ
 apiVersion: external-secrets.io/v1
 kind: SecretStore
-metadata: { name: openbao, namespace: external-secrets }
+metadata: { name: openbao, namespace: eso-read }
 spec:
   provider:
     vault:
@@ -101,15 +106,16 @@ spec:
       auth:
         jwt:
           path: jwt
-          role: eso-openbao-read          # Store READ
+          role: eso-openbao-read
           kubernetesServiceAccountToken:
-            serviceAccountRef: { name: eso-openbao-auth, namespace: external-secrets }
+            serviceAccountRef: { name: eso-openbao-auth }
             audiences: [openbao]
             expirationSeconds: 600
 ---
+# eso-write — Store WRITE
 apiVersion: external-secrets.io/v1
 kind: SecretStore
-metadata: { name: openbao-push, namespace: external-secrets }
+metadata: { name: openbao-push, namespace: eso-write }
 spec:
   provider:
     vault:
@@ -119,15 +125,15 @@ spec:
       auth:
         jwt:
           path: jwt
-          role: eso-openbao-write         # Store WRITE
+          role: eso-openbao-write
           kubernetesServiceAccountToken:
-            serviceAccountRef: { name: eso-openbao-auth, namespace: external-secrets }
+            serviceAccountRef: { name: eso-openbao-auth }
             audiences: [openbao]
             expirationSeconds: 600
 ```
 
-- `ExternalSecret` : utilise le Store read `openbao`, lit `secret/eso/*`.
-- `PushSecret` : utilise le Store write `openbao-push`, écrit `secret/eso-push/*`.
+- `eso-read` : `ExternalSecret` via le Store read `openbao`, lit `secret/eso/*`.
+- `eso-write` : `PushSecret` via le Store write `openbao-push`, écrit `secret/eso-push/*`.
 
 ## TLS — CA custom des API k8s
 

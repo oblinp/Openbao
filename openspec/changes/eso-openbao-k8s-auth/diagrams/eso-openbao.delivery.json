@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "1639bf19-99da-424f-bc01-86ae59ee8fbf",
+  "receiptId": "263cbcf1-831e-4fcd-9864-c1aba4f7a88f",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
   "input": "/home/pierre/eso-openbao-auth/openspec/changes/eso-openbao-k8s-auth/diagrams/eso-openbao.architecture.json",
   "output": "/home/pierre/eso-openbao-auth/openspec/changes/eso-openbao-k8s-auth/diagrams/eso-openbao.html",
   "specification": {
-    "sha256": "3793a53ca96aef224d505d5528612bf96510dda6a92ca5e6df14b6afd3504975",
-    "bytes": 4757
+    "sha256": "ed6243dcf08ad545c0a8beb67a43ffa4380a002259a3cde8591e74e4925578d8",
+    "bytes": 4857
   },
   "artifact": {
-    "sha256": "dc606135c0dd37ca83824eb2585778cf12c07ea315ec728d0903d700aaf87bc7",
-    "bytes": 951118
+    "sha256": "20914333f0303cf264d17451e976c5c036fce3c7613e033f5c1d195524232966",
+    "bytes": 951285
   }
 }

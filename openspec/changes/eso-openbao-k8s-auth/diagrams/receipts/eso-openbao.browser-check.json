@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "1639bf19-99da-424f-bc01-86ae59ee8fbf",
+  "deliveryReceiptId": "263cbcf1-831e-4fcd-9864-c1aba4f7a88f",
   "artifact": {
     "path": "/home/pierre/eso-openbao-auth/openspec/changes/eso-openbao-k8s-auth/diagrams/eso-openbao.html",
-    "sha256": "dc606135c0dd37ca83824eb2585778cf12c07ea315ec728d0903d700aaf87bc7",
-    "bytes": 951118
+    "sha256": "20914333f0303cf264d17451e976c5c036fce3c7613e033f5c1d195524232966",
+    "bytes": 951285
   },
   "state": {
     "detail": "read",
@@ -18,7 +18,7 @@
   },
   "chrome": {
     "status": "available",
-    "executable": "/home/pierre/eso-openbao-auth/.archify/architecture-eso-openbao-20261128-213940/chrome-nosandbox.sh"
+    "executable": "/tmp/opencode/chrome-nosandbox.sh"
   },
   "diagnostics": [],
   "containment": {
@@ -42,7 +42,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 12,
           "headerPx": 68,
@@ -51,10 +51,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -94,7 +94,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 76,
@@ -103,10 +103,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -146,7 +146,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 76,
@@ -155,10 +155,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -198,7 +198,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 84,
@@ -207,10 +207,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -303,7 +303,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 12,
           "headerPx": 68,
@@ -312,10 +312,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -355,7 +355,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 76,
@@ -364,10 +364,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -407,7 +407,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 76,
@@ -416,10 +416,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -459,7 +459,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 84,
@@ -468,10 +468,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -516,7 +516,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 12,
           "headerPx": 68,
@@ -525,10 +525,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -568,7 +568,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 76,
@@ -577,10 +577,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -620,7 +620,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 76,
@@ -629,10 +629,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
@@ -672,7 +672,7 @@
         "readerFit": "intrinsic-height",
         "ok": true,
         "readerWidth": 960,
-        "diagramWidth": 605,
+        "diagramWidth": 601,
         "pageComposition": {
           "bodyPaddingPx": 64,
           "headerPx": 84,
@@ -681,10 +681,10 @@
           "cardsPx": 0,
           "viewBoxHeight": 1298
         },
-        "viewBoxWidth": 726,
-        "minimumProjectedNodeTextPx": 6.666666666666667,
-        "minimumProjectedNonEdgeTextPx": 7.5,
-        "minimumProjectedEdgeTextPx": 6.666666666666667,
+        "viewBoxWidth": 721,
+        "minimumProjectedNodeTextPx": 6.668515950069348,
+        "minimumProjectedNonEdgeTextPx": 7.502080443828016,
+        "minimumProjectedEdgeTextPx": 6.668515950069348,
         "minimumProjectedNodeText": "pull · rôle read",
         "minimumProjectedNodeTextDetail": "edge",
         "minimumProjectedNodeTextOwner": {
